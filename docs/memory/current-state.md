@@ -6,7 +6,7 @@
 
 ## Current Sprint
 
-v0.1.0-RC6 — Release prep: Apache-2.0 license, CHANGELOG backfill, Kotya validation gate
+v0.1.0-RC7 — Consumer SDK changes: webhook rate limiting, path rename, transfer/account type enrichment
 
 ## Completed Features
 
@@ -15,10 +15,11 @@ v0.1.0-RC6 — Release prep: Apache-2.0 license, CHANGELOG backfill, Kotya valid
 - [x] Phase 6.2 (v0.1.0-RC4): Transfers domain — Transfer, TransferRecipient, TransferStatus, BankCode; 4 transfer events; 6 use cases; TransferService; Paystack adapter; webhook mapper fix; 17 new tests
 - [x] Phase 6.3 (v0.1.0-RC5): MockHttpClient + createMockClient() exported for consumer integration testing; NestJS throttler example (examples/nestjs/throttled-webhook.ts); README testing section + throttler docs; migration-guide.md "Testing with Mocks" section; contract test updated
 - [x] Release prep (v0.1.0-RC6): Apache-2.0 license (LICENSE file shipped in tarball); CHANGELOG backfilled with RC2–RC5 + NestJS adapter entries; docs/roadmap/ created
+- [x] Consumer SDK changes (v0.1.0-RC7): ResolveAccountResult gains accountNumber + optional bankId; Transfer gains transferCode; DEFAULT_WEBHOOK_PATH renamed to webhooks/payment (breaking); built-in zero-dep WebhookRateLimitGuard via rateLimit option (off by default)
 
 ## Current Feature
 
-Release prep (COMPLETE) — SDK is ready for consumer validation
+Consumer SDK changes (COMPLETE) — SDK is ready for Kotya integration
 
 ## Next Planned Feature
 
@@ -32,10 +33,10 @@ None.
 
 - **Build:** `tsup` produces clean ESM + CJS + .d.ts (no src/ leaks)
 - **Types:** `tsc --noEmit` passes (0 errors)
-- **Tests:** 138 unit/contract/integration tests pass (CI-safe)
+- **Tests:** 148 unit/contract/integration tests pass (CI-safe)
 - **Lint:** ESLint passes (0 errors, 0 warnings) with boundary enforcement
 - **Coverage:** `@vitest/coverage-v8` with thresholds (65% statements, 60% branches, 65% functions, 65% lines)
 - **Dependencies:** Zero runtime dependencies, zero npm packages in `dependencies`
 - **License:** Apache-2.0 (LICENSE file shipped in tarball)
 - **Docs:** 10 documentation files + 5 examples + contract test for public API surface
-- **Version:** 0.1.0-RC6
+- **Version:** 0.1.0-RC7

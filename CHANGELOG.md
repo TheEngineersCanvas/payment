@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC7] — Unreleased
+
+### Changed
+
+- **BREAKING:** Default NestJS webhook path renamed from `webhooks/tec` to `webhooks/payment`. Consumers relying on the old default must set `webhookPath: "webhooks/tec"` or update their provider dashboard URL.
+- **`ResolveAccountResult`** now includes `accountNumber` (required) and `bankId` (optional) — previously only `accountName` was surfaced.
+- **`Transfer`** now carries the provider transfer code via optional `transferCode` (Paystack: `transfer_code`, e.g. `TRF_...`) on initiate, fetch, and list results.
+
+### Added
+
+- **Built-in webhook rate limiting:** `PaymentModule.forRoot(config, { rateLimit: { limit, ttlMs } })` attaches a zero-dependency in-memory fixed-window guard keyed by `req.ip`, returning `429 Too Many Requests` once exceeded. No `@nestjs/throttler` installation required. `WebhookRateLimitGuard` and `WEBHOOK_RATE_LIMIT_OPTIONS` exported from the `nestjs` subpath. Rate limiting is opt-in (off by default).
+
 ## [0.1.0-RC6] — Unreleased
 
 ### Changed

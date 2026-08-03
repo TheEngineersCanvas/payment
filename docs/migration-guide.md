@@ -81,7 +81,7 @@ if (result.ok) {
 const verified = await client.payments.verify(PaymentReference("order-9001"));
 
 // Webhook — provider-agnostic
-app.post("/webhooks/tec", express.raw({ type: "application/json" }), async (req, res) => {
+app.post("/webhooks/payment", express.raw({ type: "application/json" }), async (req, res) => {
   const result = await client.webhooks.receive({
     rawBody: req.body,
     signature: req.headers["x-paystack-signature"] as string,
@@ -140,6 +140,40 @@ client.events.on("payment.failed", (event) => {
   // Notify customer
 });
 ```
+
+### 4. NestJS webhook path renamed (since 0.1.0-RC7)
+
+The built-in `WebhookController` default path changed from `webhooks/tec` to
+`webhooks/payment`.
+
+```ts
+// RC6 and earlier
+PaymentModule.forRoot(config); // POST /webhooks/tec
+
+// RC7+
+PaymentModule.forRoot(config); // POST /webhooks/payment
+```
+
+If you (or your provider dashboard) still point at the old path, either keep
+the old path explicitly or update the URL:
+
+```ts
+PaymentModule.forRoot(config, { webhookPath: "webhooks/tec" });
+```
+
+### 5. Built-in webhook rate limiting (since 0.1.0-RC7)
+
+The NestJS module now ships a zero-dependency rate limiter — no
+`@nestjs/throttler` required:
+
+```ts
+PaymentModule.forRoot(config, {
+  rateLimit: { limit: 30, ttlMs: 60_000 }, // 30 requests / 60s per IP
+});
+```
+
+The limiter is in-memory and per-process. Multi-instance deployments should
+rate limit at the reverse proxy instead.
 
 ## Webhook Handler Migration
 

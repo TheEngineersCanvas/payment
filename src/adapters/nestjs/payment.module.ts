@@ -3,10 +3,12 @@ import {
   Inject,
   Module,
   Logger,
+  UseGuards,
   type LoggerService,
   type DynamicModule,
   type FactoryProvider,
   type ModuleMetadata,
+  type ValueProvider,
 } from "@nestjs/common";
 import {
   createPaymentClient,
@@ -16,6 +18,11 @@ import {
 import { TEC_PAYMENT_CLIENT, DEFAULT_WEBHOOK_PATH } from "./constants.js";
 import { PaymentService } from "./payment.service.js";
 import { WebhookController } from "./webhook.controller.js";
+import {
+  WebhookRateLimitGuard,
+  WEBHOOK_RATE_LIMIT_OPTIONS,
+  type WebhookRateLimitOptions,
+} from "./webhook-rate-limit.guard.js";
 
 export { TEC_PAYMENT_CLIENT, DEFAULT_WEBHOOK_PATH } from "./constants.js";
 
@@ -41,9 +48,21 @@ export interface PaymentModuleOptions {
    *
    * Only used when {@link registerWebhookController} is not `false`.
    *
-   * @default "webhooks/tec"
+   * @default "webhooks/payment"
    */
   webhookPath?: string;
+
+  /**
+   * Rate limiting for the built-in webhook controller.
+   *
+   * When provided, a zero-dependency in-memory fixed-window limiter is
+   * applied per `req.ip`, rejecting excess requests with `429`.
+   *
+   * @remarks
+   * State is per-process. Multi-instance deployments should rate limit
+   * at the reverse proxy instead.
+   */
+  rateLimit?: WebhookRateLimitOptions;
 }
 
 /**
@@ -70,9 +89,14 @@ export interface PaymentModuleAsyncOptions
   /**
    * Path prefix for the built-in webhook controller.
    *
-   * @default "webhooks/tec"
+   * @default "webhooks/payment"
    */
   webhookPath?: string;
+
+  /**
+   * @inheritdoc PaymentModuleOptions.rateLimit
+   */
+  rateLimit?: WebhookRateLimitOptions;
 }
 
 /**
@@ -100,12 +124,19 @@ function createAsyncPaymentClientFactory(
 
 const EXPORTED_PROVIDERS = [TEC_PAYMENT_CLIENT, PaymentService];
 
-function createWebhookControllerClass(path: string): typeof WebhookController {
+function createWebhookControllerClass(
+  path: string,
+  rateLimit?: WebhookRateLimitOptions,
+): typeof WebhookController {
   @Controller(path)
   class DynamicWebhookController extends WebhookController {
     constructor(@Inject(TEC_PAYMENT_CLIENT) client: PaymentClient) {
       super(client);
     }
+  }
+
+  if (rateLimit) {
+    UseGuards(WebhookRateLimitGuard)(DynamicWebhookController);
   }
 
   return DynamicWebhookController as typeof WebhookController;
@@ -114,12 +145,14 @@ function createWebhookControllerClass(path: string): typeof WebhookController {
 function buildWebhookProviders(
   clientFactory: FactoryProvider["useFactory"],
   path: string,
-): { providers: FactoryProvider[]; controllerClass: typeof WebhookController } {
-  const controllerClass = path !== DEFAULT_WEBHOOK_PATH
-    ? createWebhookControllerClass(path)
-    : WebhookController;
+  rateLimit?: WebhookRateLimitOptions,
+): { providers: Array<FactoryProvider | ValueProvider>; controllerClass: typeof WebhookController } {
+  const controllerClass =
+    path !== DEFAULT_WEBHOOK_PATH || rateLimit !== undefined
+      ? createWebhookControllerClass(path, rateLimit)
+      : WebhookController;
 
-  const providers: FactoryProvider[] = [
+  const providers: Array<FactoryProvider | ValueProvider> = [
     {
       provide: WEBHOOK_LOGGER,
       useFactory: () => new Logger("WebhookController"),
@@ -131,6 +164,13 @@ function buildWebhookProviders(
       inject: [TEC_PAYMENT_CLIENT, WEBHOOK_LOGGER],
     },
   ];
+
+  if (rateLimit) {
+    providers.push({
+      provide: WEBHOOK_RATE_LIMIT_OPTIONS,
+      useValue: rateLimit,
+    } satisfies ValueProvider);
+  }
 
   return { providers, controllerClass };
 }
@@ -186,8 +226,9 @@ export class PaymentModule {
         : options.registerWebhookController;
 
     const webhookPath = options?.webhookPath ?? DEFAULT_WEBHOOK_PATH;
+    const rateLimit = options?.rateLimit;
 
-    const providers: Array<FactoryProvider> = [
+    const providers: Array<FactoryProvider | ValueProvider> = [
       {
         provide: TEC_PAYMENT_CLIENT,
         useFactory: createPaymentClientFactory(config),
@@ -204,6 +245,7 @@ export class PaymentModule {
       const built = buildWebhookProviders(
         createPaymentClientFactory(config),
         webhookPath,
+        rateLimit,
       );
       providers.push(...built.providers);
       controllers.push(built.controllerClass);
@@ -228,8 +270,9 @@ export class PaymentModule {
         : options.registerWebhookController;
 
     const webhookPath = options.webhookPath ?? DEFAULT_WEBHOOK_PATH;
+    const rateLimit = options.rateLimit;
 
-    const providers: Array<FactoryProvider> = [
+    const providers: Array<FactoryProvider | ValueProvider> = [
       {
         provide: TEC_PAYMENT_CLIENT,
         useFactory: createAsyncPaymentClientFactory(options),
@@ -247,6 +290,7 @@ export class PaymentModule {
       const built = buildWebhookProviders(
         createAsyncPaymentClientFactory(options),
         webhookPath,
+        rateLimit,
       );
       providers.push(...built.providers);
       controllers.push(built.controllerClass);

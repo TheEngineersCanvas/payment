@@ -12,6 +12,7 @@ export interface Transfer {
   readonly status: TransferStatus;
   readonly reference: string;
   readonly reason?: string;
+  readonly transferCode?: string;
   readonly createdAt: Date;
   readonly completedAt?: Date;
   readonly failureReason?: string;

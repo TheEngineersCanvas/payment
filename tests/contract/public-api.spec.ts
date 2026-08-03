@@ -99,7 +99,7 @@ import {
 
 describe("public-api barrel exports", () => {
   it("exports all documented value exports", () => {
-    expect(VERSION).toBe("0.1.0-RC6");
+    expect(VERSION).toBe("0.1.0-RC7");
     expect(typeof createPaymentClient).toBe("function");
     expect(typeof Money).toBe("function");
     expect(typeof MinorUnits).toBe("function");
@@ -329,5 +329,46 @@ describe("public-api barrel exports", () => {
 
     const result = await client.payments.list({});
     expect(result.ok).toBe(true);
+  });
+
+  it("ResolveAccountResult has accountName, accountNumber, and optional bankId", () => {
+    const result: ResolveAccountResult = {
+      accountName: "John Doe",
+      accountNumber: "0123456789",
+      bankId: 9,
+    };
+    expect(result.accountName).toBe("John Doe");
+    expect(result.accountNumber).toBe("0123456789");
+    expect(result.bankId).toBe(9);
+
+    const minimal: ResolveAccountResult = {
+      accountName: "Jane Doe",
+      accountNumber: "9876543210",
+    };
+    expect(minimal.bankId).toBeUndefined();
+  });
+
+  it("Transfer has optional transferCode", () => {
+    const currency = "NGN" as Parameters<typeof Money>[0]["currency"];
+    const transfer: Transfer = {
+      id: "500",
+      providerId: Provider("paystack"),
+      amount: Money({ amount: 1000000, currency }),
+      recipient: {
+        code: "RCP_abc123",
+        name: "John Doe",
+        accountNumber: "0123456789",
+        bankCode: "044",
+        currency,
+        createdAt: new Date(),
+        metadata: Object.freeze({}),
+      },
+      status: { kind: "succeeded", settledAt: new Date() },
+      reference: "ref-001",
+      transferCode: "TRF_xyz",
+      createdAt: new Date(),
+      metadata: Object.freeze({}),
+    };
+    expect(transfer.transferCode).toBe("TRF_xyz");
   });
 });

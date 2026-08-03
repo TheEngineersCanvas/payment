@@ -617,6 +617,7 @@ interface Transfer {
   readonly status: TransferStatus;
   readonly reference: string;
   readonly reason?: string;
+  readonly transferCode?: string; // provider transfer code (e.g. Paystack TRF_...)
   readonly createdAt: Date;
   readonly completedAt?: Date;
   readonly failureReason?: string;
@@ -693,6 +694,8 @@ interface InitiateTransferInput {
 ```ts
 interface ResolveAccountResult {
   readonly accountName: string;
+  readonly accountNumber: string;
+  readonly bankId?: number; // provider-internal bank identifier
 }
 ```
 

@@ -382,7 +382,11 @@ export class PaystackAdapter implements PaymentProvider {
           isRetryable: false,
         }));
       }
-      return ok({ accountName: response.data.account_name });
+      return ok({
+        accountName: response.data.account_name,
+        accountNumber: response.data.account_number,
+        bankId: response.data.bank_id,
+      });
     } catch (e) {
       return err(this.mapParseError(e, "resolve account response"));
     }

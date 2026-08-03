@@ -4,7 +4,7 @@ import { TEC_PAYMENT_CLIENT, DEFAULT_WEBHOOK_PATH } from "./constants.js";
 import type { RawBodyRequest } from "./raw-body-request.js";
 
 /**
- * Built-in webhook endpoint registered at `POST /webhooks/tec`.
+ * Built-in webhook endpoint registered at `POST /webhooks/payment`.
  *
  * **IMPORTANT:** Consumers **must** enable raw body capture in `main.ts`:
  *

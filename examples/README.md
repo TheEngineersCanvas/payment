@@ -34,9 +34,9 @@ export function CheckoutForm() {
 
 Initialization and verification use `"use server"` directives — the idiomatic Next.js 14+ way to call server-side code from the client.
 
-### Route Handler (`app/api/webhooks/tec/route.ts`)
+### Route Handler (`app/api/webhooks/payment/route.ts`)
 ```ts
-// app/api/webhooks/tec/route.ts
+// app/api/webhooks/payment/route.ts
 export async function POST(req: Request) { ... }
 ```
 

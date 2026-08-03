@@ -7,6 +7,8 @@ import {
   TEC_PAYMENT_CLIENT,
   PaymentService,
   WebhookController,
+  WebhookRateLimitGuard,
+  WEBHOOK_RATE_LIMIT_OPTIONS,
   DEFAULT_WEBHOOK_PATH,
   NestLoggerAdapter,
 } from "./index.js";
@@ -66,6 +68,50 @@ describe("PaymentModule", () => {
     it("registers WebhookController by default", () => {
       const mod = PaymentModule.forRoot(createTestConfig());
       expect(mod.controllers).toContain(WebhookController);
+    });
+
+    it("registers a rate-limited dynamic controller and guard when rateLimit is set", () => {
+      const mod = PaymentModule.forRoot(createTestConfig(), {
+        rateLimit: { limit: 30, ttlMs: 60_000 },
+      });
+      expect(mod.controllers).not.toContain(WebhookController);
+      expect(
+        (mod.providers as Array<{ provide: unknown }>).some(
+          (p) => p.provide === WEBHOOK_RATE_LIMIT_OPTIONS,
+        ),
+      ).toBe(true);
+    });
+
+    it("does not register the guard options when rateLimit is omitted", () => {
+      const mod = PaymentModule.forRoot(createTestConfig());
+      expect(
+        (mod.providers as Array<{ provide: unknown }>).some(
+          (p) => p.provide === WEBHOOK_RATE_LIMIT_OPTIONS,
+        ),
+      ).toBe(false);
+    });
+
+    it("rate-limits the webhook controller via DI and returns 429 on excess", async () => {
+      const mod = await Test.createTestingModule({
+        imports: [
+          PaymentModule.forRoot(createTestConfig(), {
+            rateLimit: { limit: 2, ttlMs: 60_000 },
+          }),
+        ],
+      }).compile();
+
+      const guard = mod.get(WebhookRateLimitGuard);
+      expect(guard).toBeInstanceOf(WebhookRateLimitGuard);
+
+      const context = {
+        switchToHttp: () => ({ getRequest: () => ({ ip: "10.0.0.1" }) }),
+      } as any;
+
+      expect(guard.canActivate(context)).toBe(true);
+      expect(guard.canActivate(context)).toBe(true);
+      expect(() => guard.canActivate(context)).toThrow(
+        expect.objectContaining({ status: 429 }),
+      );
     });
 
     it("provides a working PaymentClient via DI", async () => {
@@ -202,7 +248,7 @@ describe("PaymentModule", () => {
 
   describe("WebhookController", () => {
     it("is instantiable and has DEFAULT_WEBHOOK_PATH as its path", () => {
-      expect(DEFAULT_WEBHOOK_PATH).toBe("webhooks/tec");
+      expect(DEFAULT_WEBHOOK_PATH).toBe("webhooks/payment");
       const controller = new WebhookController(makeRealClient());
       expect(controller).toBeDefined();
     });
@@ -322,6 +368,60 @@ describe("PaymentModule", () => {
       );
 
       expect(res.json).toHaveBeenCalledWith({ received: true });
+    });
+  });
+
+  describe("WebhookRateLimitGuard", () => {
+    function makeContext(ip: string): any {
+      return {
+        switchToHttp: () => ({ getRequest: () => ({ ip }) }),
+      };
+    }
+
+    it("allows requests within the limit", () => {
+      const guard = new WebhookRateLimitGuard({ limit: 3, ttlMs: 60_000 });
+      expect(guard.canActivate(makeContext("10.0.0.2"))).toBe(true);
+      expect(guard.canActivate(makeContext("10.0.0.2"))).toBe(true);
+      expect(guard.canActivate(makeContext("10.0.0.2"))).toBe(true);
+    });
+
+    it("throws 429 once the limit is exceeded", () => {
+      const guard = new WebhookRateLimitGuard({ limit: 2, ttlMs: 60_000 });
+      guard.canActivate(makeContext("10.0.0.3"));
+      guard.canActivate(makeContext("10.0.0.3"));
+      expect(() => guard.canActivate(makeContext("10.0.0.3"))).toThrow(
+        expect.objectContaining({ status: 429 }),
+      );
+    });
+
+    it("counts clients independently by IP", () => {
+      const guard = new WebhookRateLimitGuard({ limit: 1, ttlMs: 60_000 });
+      guard.canActivate(makeContext("10.0.0.4"));
+      expect(guard.canActivate(makeContext("10.0.0.5"))).toBe(true);
+      expect(() => guard.canActivate(makeContext("10.0.0.4"))).toThrow(
+        expect.objectContaining({ status: 429 }),
+      );
+    });
+
+    it("resets the window after ttlMs elapses", () => {
+      const guard = new WebhookRateLimitGuard({ limit: 1, ttlMs: 10 });
+      guard.canActivate(makeContext("10.0.0.6"));
+      expect(() => guard.canActivate(makeContext("10.0.0.6"))).toThrow(
+        expect.objectContaining({ status: 429 }),
+      );
+      vi.useFakeTimers();
+      try {
+        vi.advanceTimersByTime(15);
+        expect(guard.canActivate(makeContext("10.0.0.6"))).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("rejects invalid configuration", () => {
+      expect(() => new WebhookRateLimitGuard({ limit: 0, ttlMs: 1000 })).toThrow(TypeError);
+      expect(() => new WebhookRateLimitGuard({ limit: 5, ttlMs: 0 })).toThrow(TypeError);
+      expect(() => new WebhookRateLimitGuard({ limit: 2.5, ttlMs: 1000 })).toThrow(TypeError);
     });
   });
 

@@ -129,6 +129,7 @@ describe("mapPaystackTransferResponse", () => {
     expect(transfer.amount.amount).toBe(1000000);
     expect(transfer.reference).toBe("ref-001");
     expect(transfer.reason).toBe("Payout");
+    expect(transfer.transferCode).toBe("TRF_xyz");
     expect(transfer.recipient.code).toBe("RCP_abc123");
   });
 
@@ -158,6 +159,7 @@ describe("mapPaystackTransferResponse", () => {
     const transfer = mapPaystackTransferResponse(response, recipient);
     expect(transfer.status.kind).toBe("failed");
     expect(transfer.failureReason).toBe("Insufficient funds");
+    expect(transfer.transferCode).toBe("TRF_fail");
   });
 
   it("maps a reversed transfer response", () => {
@@ -185,6 +187,7 @@ describe("mapPaystackTransferResponse", () => {
 
     const transfer = mapPaystackTransferResponse(response, recipient);
     expect(transfer.status.kind).toBe("reversed");
+    expect(transfer.transferCode).toBe("TRF_rev");
   });
 
   it("throws ProviderError when status is false", () => {
@@ -231,6 +234,7 @@ describe("mapPaystackTransferListResponse", () => {
     expect(page.items).toHaveLength(1);
     expect(page.total).toBe(1);
     expect(page.items[0]?.status.kind).toBe("succeeded");
+    expect(page.items[0]?.transferCode).toBe("TRF_xyz");
     expect(page.items[0]?.recipient.code).toBe("123");
   });
 

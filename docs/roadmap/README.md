@@ -13,6 +13,7 @@
 | 6.2 | v0.1.0-RC4 | Transfers domain: `client.transfers` (6 methods), 4 transfer events, Paystack adapter, webhook fix | ✅ |
 | 6.3 | v0.1.0-RC5 | DX: `createMockClient` + `MockHttpClient`, throttler example, testing guide | ✅ |
 | Release prep | v0.1.0-RC6 | Apache-2.0 license, CHANGELOG backfill | ✅ |
+| Consumer SDK changes | v0.1.0-RC7 | Webhook rate limiting (built-in), default path → `webhooks/payment`, `ResolveAccountResult` + `bankId`, `Transfer.transferCode` | ✅ |
 
 ## In Progress
 

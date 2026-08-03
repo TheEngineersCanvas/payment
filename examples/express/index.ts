@@ -38,7 +38,7 @@ app.post("/api/payments/initialize", async (req, res) => {
 });
 
 app.post(
-  "/webhooks/tec",
+  "/webhooks/payment",
   express.raw({ type: "application/json" }),
   async (req, res) => {
     const result = await client.webhooks.receive({

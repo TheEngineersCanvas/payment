@@ -40,7 +40,7 @@ app.get("/api/payments/verify/:reference", async (c) => {
   return c.json(result.value);
 });
 
-app.post("/webhooks/tec", async (c) => {
+app.post("/webhooks/payment", async (c) => {
   const rawBody = Buffer.from(await c.req.arrayBuffer());
   const sig = c.req.header("x-paystack-signature") ?? "";
 

@@ -113,4 +113,10 @@ export interface PaymentProvider {
 
 export interface ResolveAccountResult {
   readonly accountName: string;
+  readonly accountNumber: string;
+  /**
+   * Provider-internal bank identifier. Optional because not every
+   * provider exposes a numeric bank ID.
+   */
+  readonly bankId?: number;
 }

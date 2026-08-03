@@ -46,7 +46,7 @@ export async function POST(req: Request) {
 
 ```ts
 // Hono
-app.post("/webhooks/tec", async (c) => {
+app.post("/webhooks/payment", async (c) => {
   const rawBody = Buffer.from(await c.req.arrayBuffer());
   const sig = c.req.header("x-paystack-signature") ?? "";
 
@@ -66,7 +66,7 @@ app.post("/webhooks/tec", async (c) => {
 
 ```ts
 // Express (requires raw body middleware or custom parser)
-app.post("/webhooks/tec", express.raw({ type: "application/json" }), (req, res) => {
+app.post("/webhooks/payment", express.raw({ type: "application/json" }), (req, res) => {
   const result = await client.webhooks.receive({
     rawBody: req.body, // Buffer from express.raw()
     signature: req.headers["x-paystack-signature"] as string,

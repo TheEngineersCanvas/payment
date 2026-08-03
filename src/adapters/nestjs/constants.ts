@@ -24,4 +24,4 @@ export const TEC_PAYMENT_CLIENT = "TEC_PAYMENT_CLIENT";
  * Used as the `@Controller()` prefix. Consumers overriding the route
  * should subclass {@link WebhookController} with their own `@Controller()` decorator.
  */
-export const DEFAULT_WEBHOOK_PATH = "webhooks/tec";
+export const DEFAULT_WEBHOOK_PATH = "webhooks/payment";

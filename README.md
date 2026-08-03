@@ -47,7 +47,7 @@ tec.events.on("payment.succeeded", (event) => {
 });
 
 // Webhooks (Express example)
-app.post("/webhooks/tec", express.raw({ type: "application/json" }), async (req, res) => {
+app.post("/webhooks/payment", express.raw({ type: "application/json" }), async (req, res) => {
   const result = await tec.webhooks.receive({
     rawBody: req.body,
     signature: req.headers["x-paystack-signature"] as string,
@@ -136,7 +136,7 @@ export class MyService {
 }
 ```
 
-**Webhooks:** The module registers a `WebhookController` at `POST /webhooks/tec`
+**Webhooks:** The module registers a `WebhookController` at `POST /webhooks/payment`
 by default. To use it **you must enable raw body capture** in `main.ts`:
 
 ```ts
@@ -167,21 +167,18 @@ export class MyController extends WebhookController {
 }
 ```
 
-**Rate limiting** — wrap the controller with `@nestjs/throttler`:
+**Rate limiting** — built in, zero dependencies:
 
 ```ts
-// Disable built-in controller, register your own with @UseGuards(ThrottlerGuard)
-PaymentModule.forRoot(config, { registerWebhookController: false });
-
-@Controller("webhooks/tec")
-@UseGuards(ThrottlerGuard)
-@Throttle({ default: { limit: 30, ttl: 60_000 } })
-class ThrottledController extends WebhookController {
-  constructor(@Inject(TEC_PAYMENT_CLIENT) client: PaymentClient) {
-    super(client);
-  }
-}
+PaymentModule.forRoot(config, {
+  rateLimit: { limit: 30, ttlMs: 60_000 }, // max 30 requests / 60s per IP
+});
 ```
+
+The limiter is an in-memory fixed-window guard keyed by `req.ip`, returning
+`429 Too Many Requests` once a client exceeds the limit. State is
+per-process — multi-instance deployments should rate limit at the reverse
+proxy instead.
 
 See `examples/nestjs/throttled-webhook.ts` for the full example.
 

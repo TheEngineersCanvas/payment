@@ -1,38 +1,37 @@
-import { Controller, UseGuards, Inject } from "@nestjs/common";
-import { ThrottlerGuard, Throttle } from "@nestjs/throttler";
-import { WebhookController, TEC_PAYMENT_CLIENT } from "@TheEngineersCanvas/payment/nestjs";
-import type { PaymentClient } from "@TheEngineersCanvas/payment";
+import { Module } from "@nestjs/common";
+import { PaymentModule } from "@TheEngineersCanvas/payment/nestjs";
 
 /**
- * Rate-limited webhook controller using @nestjs/throttler.
+ * Rate-limited webhook controller using the SDK's built-in
+ * zero-dependency limiter.
+ *
+ * Passing `rateLimit` to {@link PaymentModule.forRoot} attaches an
+ * in-memory fixed-window guard to the built-in `WebhookController`
+ * (keyed by `req.ip`, `429` once exceeded). No `@nestjs/throttler`
+ * installation required.
  *
  * @example
- * **Install:**
- * ```bash
- * bun add @nestjs/throttler
- * ```
- *
- * **Register in your AppModule:**
  * ```ts
- * import { ThrottlerModule } from "@nestjs/throttler";
  * @Module({
  *   imports: [
- *     PaymentModule.forRoot({ ... }, { registerWebhookController: false }),
- *     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 30 }]),
+ *     PaymentModule.forRoot(
+ *       { providers: { paystack: { secretKey: "sk_test_..." } } },
+ *       { rateLimit: { limit: 30, ttlMs: 60_000 } },
+ *     ),
  *   ],
- *   controllers: [ThrottledWebhookController],
  * })
+ * export class AppModule {}
  * ```
  *
- * Disable the built-in controller with `registerWebhookController: false`
- * and register this class instead.  It extends `WebhookController` so it
- * inherits the HMAC verification logic — only rate limiting is added.
+ * @remarks
+ * The limiter is per-process in-memory state. For multi-instance
+ * deployments, rate limit at the reverse proxy instead.
  */
-@Controller("webhooks/tec")
-@UseGuards(ThrottlerGuard)
-@Throttle({ default: { limit: 30, ttl: 60_000 } })
-export class ThrottledWebhookController extends WebhookController {
-  constructor(@Inject(TEC_PAYMENT_CLIENT) client: PaymentClient) {
-    super(client);
+export class RateLimitedWebhookModule {
+  static forRoot() {
+    return PaymentModule.forRoot(
+      { providers: { paystack: { secretKey: "sk_test_..." } } },
+      { rateLimit: { limit: 30, ttlMs: 60_000 } },
+    );
   }
 }
