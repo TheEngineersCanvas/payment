@@ -5,6 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC6] — Unreleased
+
+### Changed
+
+- **License:** Package is now `Apache-2.0` with a full `LICENSE` file included in the published tarball (previously `UNLICENSED`).
+
+## [0.1.0-RC5] — 2026-07-22
+
+### Added
+
+- **Mock client for consumer testing:** `createMockClient()` returns a `{ client, http }` pair — a fully-wired `PaymentClient` backed by a public `MockHttpClient` with a fluent `on()` builder for seeding responses, `getRequests()` for inspecting recorded calls, and `reset()` for clearing state. Exported from the public barrel along with `MockHttpClient`, `MockResponse`, and `MockClientOptions`.
+- **NestJS throttler example:** `examples/nestjs/throttled-webhook.ts` shows how to combine `WebhookController` with `@nestjs/throttler` (`@UseGuards(ThrottlerGuard)` + `@Throttle({ default: { limit: 30, ttl: 60_000 } })`).
+- **Testing documentation:** `docs/migration-guide.md` gained a "Testing with Mocks" section (basic seeding, request inspection, webhook testing, NestJS integration tests, chained responses). README gained a "Testing" section.
+
+## [0.1.0-RC4] — 2026-07-22
+
+### Added
+
+- **Transfers domain:** `Transfer`, `TransferRecipient`, `TransferStatus` (discriminated union: pending / processing / succeeded / failed / reversed with `isFinalTransferStatus`), and `BankCode` domain types.
+- **Transfer events:** `transfer.initiated`, `transfer.succeeded`, `transfer.failed`, `transfer.reversed` domain events added to the event system.
+- **Transfers API:** `TransferService` facade exposed as `client.transfers` with `listBankCodes()`, `resolveAccount()`, `createRecipient()`, `initiate()`, `fetch()`, and `list()`.
+- **Provider capabilities:** `ProviderCapabilities` gains `supportsTransfers` and `supportedTransferCurrencies` so consumers can feature-detect.
+- **Paystack adapter:** six new adapter methods backed by a dedicated transfer mapper and types; webhook mapping for `transfer.*` events.
+
+### Fixed
+
+- **Webhook mapping:** Paystack `transfer.success` / `transfer.failed` / `transfer.reversed` events previously fell through to `payment.unknown`; they now map to the correct `transfer.*` domain events.
+
+## [0.1.0-RC3] — 2026-07-21
+
+### Added
+
+- **Payment enrichment:** `Payment` now carries optional `fees`, `netAmount`, and `accessCode` populated from Paystack responses.
+- **Correlation IDs:** `PaymentRequest`, `RefundCreateInput`, and `RefundRequest` accept an optional `correlationId`; the Paystack adapter honors it per-request and falls back to an auto-generated ID.
+- **Environment fallback:** `fromEnv()` now checks `TEC_PAYMENT_*` variables first, then falls back to provider-native variables (`PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `PAYSTACK_BASE_URL`).
+- **NestJS webhook path:** `PaymentModule.forRoot()` accepts a configurable `webhookPath`; the webhook controller logs received events (debug) and verification failures (warn) via the injected logger.
+
+## [0.1.0-RC2] — 2026-07-21
+
+### Added
+
+- **NestJS adapter:** `PaymentModule` (`forRoot` / `forRootAsync`), injectable `PaymentService`, `WebhookController` (opt-out), `NestLoggerAdapter` bridging the SDK logger to Nest's `LoggerService`, typed `RawBodyRequest`, and a dedicated subpath export `@TheEngineersCanvas/payment/nestjs`. 18 unit tests + NestJS example app.
+- **GitHub Packages publishing:** registry and repository metadata configured; install docs added.
+
+### Changed
+
+- **Package renamed** from `@tec/payment` to `@TheEngineersCanvas/payment` across all files, examples, and JSDoc.
+- **Prepublish hook:** `prepublishOnly` now runs `npm run verify`.
+
 ## [0.1.0-RC1] — 2026-07-16
 
 ### Fixed

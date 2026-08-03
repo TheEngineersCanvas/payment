@@ -1,8 +1,8 @@
 {
   "name": "@TheEngineersCanvas/payment",
-  "version": "0.1.0-RC5",
+  "version": "0.1.0-RC6",
   "description": "Framework-agnostic payment abstraction SDK By TheEngineersCanvas",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "author": "TheEngineersCanvas",
   "keywords": [
     "payment",

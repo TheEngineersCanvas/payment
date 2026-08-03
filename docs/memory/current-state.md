@@ -6,7 +6,7 @@
 
 ## Current Sprint
 
-v0.1.0-RC5 — Phase 6.3: DX improvements (mock client, throttler docs, testing guide)
+v0.1.0-RC6 — Release prep: Apache-2.0 license, CHANGELOG backfill, Kotya validation gate
 
 ## Completed Features
 
@@ -14,14 +14,15 @@ v0.1.0-RC5 — Phase 6.3: DX improvements (mock client, throttler docs, testing 
 - [x] Phase 6.1 (v0.1.0-RC3): Payment.fees, Payment.netAmount, Payment.accessCode; correlation IDs; fromEnv() provider-native fallback; NestJS webhookPath + logging
 - [x] Phase 6.2 (v0.1.0-RC4): Transfers domain — Transfer, TransferRecipient, TransferStatus, BankCode; 4 transfer events; 6 use cases; TransferService; Paystack adapter; webhook mapper fix; 17 new tests
 - [x] Phase 6.3 (v0.1.0-RC5): MockHttpClient + createMockClient() exported for consumer integration testing; NestJS throttler example (examples/nestjs/throttled-webhook.ts); README testing section + throttler docs; migration-guide.md "Testing with Mocks" section; contract test updated
+- [x] Release prep (v0.1.0-RC6): Apache-2.0 license (LICENSE file shipped in tarball); CHANGELOG backfilled with RC2–RC5 + NestJS adapter entries; docs/roadmap/ created
 
 ## Current Feature
 
-Phase 6.3 — DX improvements (COMPLETE)
+Release prep (COMPLETE) — SDK is ready for consumer validation
 
 ## Next Planned Feature
 
-v0.1.0 — Stable release
+**Kotya consumer validation (gate before v1.0.0).** Integrate `@TheEngineersCanvas/payment` into the Kotya app, test payments/refunds/transfers/webhooks end-to-end (Paystack test mode), fix any SDK issues found via RC bumps, and only then cut v1.0.0.
 
 ## Known Blockers
 
@@ -35,5 +36,6 @@ None.
 - **Lint:** ESLint passes (0 errors, 0 warnings) with boundary enforcement
 - **Coverage:** `@vitest/coverage-v8` with thresholds (65% statements, 60% branches, 65% functions, 65% lines)
 - **Dependencies:** Zero runtime dependencies, zero npm packages in `dependencies`
+- **License:** Apache-2.0 (LICENSE file shipped in tarball)
 - **Docs:** 10 documentation files + 5 examples + contract test for public API surface
-- **Version:** 0.1.0-RC5
+- **Version:** 0.1.0-RC6
