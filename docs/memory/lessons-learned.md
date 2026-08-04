@@ -1,8 +1,6 @@
 # Project Memory: Lessons Learned
 
-**Last updated:** 2026-08-04
-
----
+**Last updated:** 2026-08-04---
 
 ## LL-001: `verbatimModuleSyntax` breaks dual type+value re-exports
 
@@ -82,3 +80,18 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 3. Added `tests/smoke/dist-currency.spec.ts` (run via `bun run test:dist`): spawns real `node` processes against the built `dist/index.cjs` (require) and `dist/index.js` (import), asserting the documented value factories exist at runtime. Wired into `scripts/verify-build.sh`.
 
 **Prevention:** When a name is documented as callable or is a factory (`Money`, `Currency`, `PaymentReference`, ...), export it as a value from the barrel — never `export type`. NEVER paper over a contract-test type error with a cast; that is the test failing and it must be investigated. Contract tests import from source; dist smoke tests are the only guard that catches bundler-level runtime omissions, so add them whenever the public value surface changes.
+
+---
+
+## LL-007: Branded-type docs must copy the real declaration — fictional `__brand` shapes hide the API and create fake ambiguity
+
+**Problem:** `docs/public-api.md` documented `Currency`, `Provider`, `PaymentReference`, and `MinorUnits` as `string & { readonly __brand: "..." }` / `number & { readonly __brand: ... }`. None of those types exist in the code — `Currency` is a literal union (`"NGN" | ... | (string & {})`), `Provider` is `"paystack" | (string & {})`, and the other two use `unique symbol` brands. During Kotya integration, the Kotya agent had to probe the runtime and the real `.d.ts` to discover that `Currency` is a validator, not an enum — the docs' idealized `string` shape hid the ISO literal union, which is what made "is it an enum?" a legitimate question.
+
+**Root Cause:** Branded-type doc blocks were hand-idealized instead of copied from source. The simplification (drop the literal union, use a fictional `__brand`) changed the reader's mental model of the API without any compiler or test noticing — LL-005's "docs must mirror the barrel" rule only guarded *names*, not *type shapes*.
+
+**Resolution:**
+1. Corrected the four blocks in `docs/public-api.md` to the real declarations, with brief "brand symbol is internal" notes.
+2. Removed the ambiguity permanently by adding enum-style constants merged onto the validator: `namespace Currency { export const NGN: Currency = "NGN"; ... }` — both `Currency.NGN` and `Currency("NGN")` are now valid, so neither the docs nor consumers can be wrong.
+3. Contract test asserts `Currency.NGN === "NGN"`; dist smoke tests assert the constants survive in both CJS and ESM bundles.
+
+**Prevention:** When documenting branded/factory primitives, copy the exact declaration from source — never hand-write an idealized shape. If a type is ambiguous to a reader (e.g. "enum or validator?"), that ambiguity is a product bug: resolve it in the API (namespace constants), not just in prose. LL-005's mirror rule covers shapes, not only names.

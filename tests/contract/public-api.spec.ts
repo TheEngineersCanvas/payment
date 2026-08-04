@@ -100,7 +100,7 @@ import {
 
 describe("public-api barrel exports", () => {
   it("exports all documented value exports", () => {
-    expect(VERSION).toBe("0.1.0-RC8");
+    expect(VERSION).toBe("0.1.0-RC9");
     expect(typeof createPaymentClient).toBe("function");
     expect(typeof Money).toBe("function");
     expect(typeof MinorUnits).toBe("function");
@@ -321,6 +321,19 @@ describe("public-api barrel exports", () => {
     expect(Currency("NGN")).toBe("NGN");
     expect(() => Currency("xx")).toThrow();
     expect(() => Currency("NOT_A_CODE")).toThrow();
+  });
+
+  it("Currency exposes enum-style constants alongside the validator", () => {
+    const ngn: Currency = Currency.NGN;
+    const gbp: Currency = Currency.GBP;
+    expect(ngn).toBe("NGN");
+    expect(gbp).toBe("GBP");
+    expect(Currency.USD).toBe("USD");
+    expect(Currency.EUR).toBe("EUR");
+    expect(Currency.KES).toBe("KES");
+    expect(Currency.ZAR).toBe("ZAR");
+    expect(Currency.GHS).toBe("GHS");
+    expect(Currency.NGN).toBe(Currency("NGN"));
   });
 
   it("createMockClient returns a seeded client with MockHttpClient", async () => {

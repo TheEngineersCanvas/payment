@@ -15,6 +15,7 @@
 | Release prep | v0.1.0-RC6 | Apache-2.0 license, CHANGELOG backfill | ✅ |
 | Consumer SDK changes | v0.1.0-RC7 | Webhook rate limiting (built-in), default path → `webhooks/payment`, `ResolveAccountResult` + `bankId`, `Transfer.transferCode` | ✅ |
 | Consumer-found bugfix | v0.1.0-RC8 | `Currency` now a runtime export (was type-only → CJS `require().Currency` = `undefined`, Kotya TD #20); dist smoke tests | ✅ |
+| Currency ergonomics | v0.1.0-RC9 | `Currency.NGN` enum constants + validator namespace; docs branded-type blocks corrected (Currency/Provider/PaymentReference/MinorUnits) | ✅ |
 
 ## In Progress
 

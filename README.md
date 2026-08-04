@@ -17,7 +17,7 @@ npm install @TheEngineersCanvas/payment
 ## Quickstart
 
 ```ts
-import { createPaymentClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, Money, Currency, PaymentReference } from "@TheEngineersCanvas/payment";
 
 const tec = createPaymentClient({
   providers: {
@@ -25,6 +25,10 @@ const tec = createPaymentClient({
   },
   defaultProvider: "paystack",
 });
+
+// Currency is a validator factory with enum-style constants:
+// Currency.NGN  — pre-validated constant
+// Currency("NGN") — validated at runtime (throws on invalid input)
 
 // Initialize a payment
 const result = await tec.payments.initialize({

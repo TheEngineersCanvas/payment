@@ -6,7 +6,7 @@
 
 ## Current Sprint
 
-v0.1.0-RC8 — Consumer-found bugfix: `Currency` runtime export missing from CJS build
+v0.1.0-RC9 — `Currency` enum constants + branded-type doc truth (Kotya ambiguity follow-up)
 
 ## Completed Features
 
@@ -17,10 +17,11 @@ v0.1.0-RC8 — Consumer-found bugfix: `Currency` runtime export missing from CJS
 - [x] Release prep (v0.1.0-RC6): Apache-2.0 license (LICENSE file shipped in tarball); CHANGELOG backfilled with RC2–RC5 + NestJS adapter entries; docs/roadmap/ created
 - [x] Consumer SDK changes (v0.1.0-RC7): ResolveAccountResult gains accountNumber + optional bankId; Transfer gains transferCode; DEFAULT_WEBHOOK_PATH renamed to webhooks/payment (breaking); built-in zero-dep WebhookRateLimitGuard via rateLimit option (off by default)
 - [x] Currency runtime export fix (v0.1.0-RC8): `export type { Currency }` → `export { Currency }` — CJS `require().Currency` was `undefined` (Kotya TD #20); contract test uses `Currency("NGN")` as value; dist smoke tests (`bun run test:dist`) guard built artifacts
+- [x] Currency enum constants + doc truth (v0.1.0-RC9): `Currency.NGN`/`GHS`/`ZAR`/`KES`/`USD`/`EUR`/`GBP` constants merged onto the validator via namespace; `docs/public-api.md` Currency/Provider/PaymentReference/MinorUnits blocks corrected from fictional `__brand` shapes to real declarations
 
 ## Current Feature
 
-Currency runtime export fix (COMPLETE) — SDK is ready for Kotya integration
+Currency enum constants + doc truth (COMPLETE) — SDK ready for Kotya integration
 
 ## Next Planned Feature
 
@@ -34,10 +35,10 @@ None.
 
 - **Build:** `tsup` produces clean ESM + CJS + .d.ts (no src/ leaks)
 - **Types:** `tsc --noEmit` passes (0 errors)
-- **Tests:** 149 unit/contract/integration tests pass (CI-safe) + 2 dist smoke tests via `bun run test:dist`
+- **Tests:** 150 unit/contract/integration tests pass (CI-safe) + 2 dist smoke tests via `bun run test:dist`
 - **Lint:** ESLint passes (0 errors, 0 warnings) with boundary enforcement
 - **Coverage:** `@vitest/coverage-v8` with thresholds (65% statements, 60% branches, 65% functions, 65% lines)
 - **Dependencies:** Zero runtime dependencies, zero npm packages in `dependencies`
 - **License:** Apache-2.0 (LICENSE file shipped in tarball)
 - **Docs:** 10 documentation files + 5 examples + contract test for public API surface
-- **Version:** 0.1.0-RC8
+- **Version:** 0.1.0-RC9

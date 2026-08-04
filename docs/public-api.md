@@ -424,30 +424,33 @@ if (result.ok) {
 ### Money
 
 ```ts
-type MinorUnits = number & { readonly __brand: "MinorUnits" };
+// Branded number; the brand symbol is internal (do not construct manually).
+type MinorUnits = number & { readonly [MinorUnitsSymbol]: true };
 
 interface Money {
   readonly amount: MinorUnits;
   readonly currency: Currency;
 }
 
-// Factory
+// Factory (validates finite, non-negative integer)
 function Money(input: { amount: number; currency: string }): Money;
 ```
 
 ### PaymentReference
 
 ```ts
-type PaymentReference = string & { readonly __brand: "PaymentReference" };
+// Branded string; the brand symbol is internal (do not construct manually).
+type PaymentReference = string & { readonly [PaymentReferenceSymbol]: true };
 
-// Factory
+// Factory (validates 6–100 chars of [A-Za-z0-9._=,+/-])
 function PaymentReference(value: string): PaymentReference;
 ```
 
 ### Provider
 
 ```ts
-type Provider = string & { readonly __brand: "Provider" };
+// "paystack" today; any future provider id also type-checks via (string & {}).
+type Provider = "paystack" | (string & {});
 
 // Factory
 function Provider(value: string): Provider;
@@ -455,11 +458,27 @@ function Provider(value: string): Provider;
 
 ### Currency
 
-```ts
-type Currency = string & { readonly __brand: "Currency" };
+`Currency` is a branded union of ISO 4217 codes AND a runtime validator — it is
+not an enum, but it offers enum-style constants for compile-time-known codes:
 
-// Factory
+```ts
+type Currency =
+  | "NGN"
+  | "GHS"
+  | "ZAR"
+  | "KES"
+  | "USD"
+  | "EUR"
+  | "GBP"
+  | (string & {}); // any valid 3-letter code still type-checks
+
+// Pre-validated constants (equivalent to calling the validator):
+Currency.NGN; // => "NGN"
+Currency.USD; // => "USD"
+
+// Validator factory (throws ValidationError for non-ISO 4217 input):
 function Currency(value: string): Currency;
+Currency("NGN"); // => "NGN"
 ```
 
 ### Metadata

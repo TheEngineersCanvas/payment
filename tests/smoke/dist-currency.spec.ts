@@ -32,6 +32,7 @@ describe("dist artifacts export runtime values", () => {
         `const names = ["Currency", "Money", "MinorUnits", "PaymentReference"];`,
         `for (const n of names) { if (typeof sdk[n] !== "function") { console.error("missing export: " + n); process.exit(1); } }`,
         `if (sdk.Currency("NGN") !== "NGN") { console.error("Currency failed"); process.exit(1); }`,
+        `if (sdk.Currency.NGN !== "NGN" || sdk.Currency.GBP !== "GBP") { console.error("Currency constants failed"); process.exit(1); }`,
         `console.log("cjs-ok");`,
       ].join(""),
     ]);
@@ -50,6 +51,7 @@ describe("dist artifacts export runtime values", () => {
         `const names = ["Currency", "Money", "MinorUnits", "PaymentReference"];`,
         `for (const n of names) { if (typeof sdk[n] !== "function") { console.error("missing export: " + n); process.exit(1); } }`,
         `if (sdk.Currency("NGN") !== "NGN") { console.error("Currency failed"); process.exit(1); }`,
+        `if (sdk.Currency.NGN !== "NGN" || sdk.Currency.GBP !== "GBP") { console.error("Currency constants failed"); process.exit(1); }`,
         `console.log("esm-ok");`,
       ].join(""),
     ]);
