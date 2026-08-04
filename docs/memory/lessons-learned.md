@@ -1,6 +1,6 @@
 # Project Memory: Lessons Learned
 
-**Last updated:** 2026-07-14
+**Last updated:** 2026-08-04
 
 ---
 
@@ -67,3 +67,18 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 2. Added `tests/contract/public-api.spec.ts` — enumerates every type referenced in `docs/public-api.md` and asserts it can be imported from `src/public-api/index.js`. If a type is added to the docs but not the barrel, the test fails at CI time.
 
 **Prevention:** Any change to `docs/public-api.md` that adds a new type name MUST be accompanied by a matching `export` in `src/public-api/index.ts` AND a corresponding assertion in `tests/contract/public-api.spec.ts`. The test is the single source of truth for the public surface.
+
+---
+
+## LL-006: A dual type+value factory must be exported as a value — `export type` lies to runtime consumers
+
+**Problem:** `Currency` is both a branded type and a runtime factory function (`Currency("NGN")`), but the public barrel declared `export type { Currency }`. tsup dropped it from the runtime exports of BOTH the ESM and CJS bundles, yet the generated `.d.ts` still declared `declare function Currency(...)`. Consumers' TypeScript compiled fine; at runtime `require("@TheEngineersCanvas/payment").Currency` was `undefined`, crashing the Kotya consumer (Tech Debt #20). Docs (`docs/public-api.md`) and README examples even documented and used `Currency("NGN")` — the SDK had lied to consumers since RC1.
+
+**Root Cause:** `export type { X }` was used for a symbol that is a runtime value (a factory function), so the name existed only at the type level. Nothing failed in-repo: internal code imported the function directly from `currency.ts`, the build passed, and the contract test had papered over the gap with a cast (`"NGN" as Parameters<typeof Money>[0]["currency"]`) instead of flagging it.
+
+**Resolution:**
+1. `src/public-api/index.ts`: `export type { Currency }` → `export { Currency }` (value + type via declaration merging, matching `Money`/`MinorUnits`/`PaymentReference`).
+2. Contract test now uses `Currency("NGN")` as a value — this is the type-level regression guard, because `export type` + value use is a TS error.
+3. Added `tests/smoke/dist-currency.spec.ts` (run via `bun run test:dist`): spawns real `node` processes against the built `dist/index.cjs` (require) and `dist/index.js` (import), asserting the documented value factories exist at runtime. Wired into `scripts/verify-build.sh`.
+
+**Prevention:** When a name is documented as callable or is a factory (`Money`, `Currency`, `PaymentReference`, ...), export it as a value from the barrel — never `export type`. NEVER paper over a contract-test type error with a cast; that is the test failing and it must be investigated. Contract tests import from source; dist smoke tests are the only guard that catches bundler-level runtime omissions, so add them whenever the public value surface changes.

@@ -13,6 +13,9 @@ bun run test
 echo "=== Build ==="
 bun run build
 
+echo "=== Dist smoke tests ==="
+vitest run --config tests/smoke/vitest.smoke.config.ts
+
 echo "=== Verify exports ==="
 [ -f dist/index.js ] || { echo "ERROR: dist/index.js missing"; exit 1; }
 [ -f dist/index.cjs ] || { echo "ERROR: dist/index.cjs missing"; exit 1; }

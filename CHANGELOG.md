@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC8] — Unreleased
+
+### Fixed
+
+- **`Currency` now exported as a runtime value from the public barrel** (previously `export type { Currency }`). The type-only export meant the bundled CJS build had no `exports.Currency` — `require("@TheEngineersCanvas/payment").Currency` was `undefined` even though the `.d.ts` declared a callable function, crashing consumers who used `Currency("NGN")` at runtime (found during Kotya integration; Kotya Tech Debt #20). `Currency("NGN")` now works identically in ESM and CJS.
+- Contract test now uses `Currency("NGN")` as a value (regression guard) and added a `Currency` runtime-factory behavior test.
+- Added dist smoke tests (`bun run test:dist`) that spawn real `node` processes against the built ESM and CJS artifacts, asserting `Currency`, `Money`, `MinorUnits`, and `PaymentReference` are runtime exports. Wired into `scripts/verify-build.sh`.
+
 ## [0.1.0-RC7] — Unreleased
 
 ### Changed

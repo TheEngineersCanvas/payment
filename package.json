@@ -1,6 +1,6 @@
 {
   "name": "@TheEngineersCanvas/payment",
-  "version": "0.1.0-RC7",
+  "version": "0.1.0-RC8",
   "description": "Framework-agnostic payment abstraction SDK By TheEngineersCanvas",
   "license": "Apache-2.0",
   "author": "TheEngineersCanvas",
@@ -49,6 +49,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:dist": "bun run build && vitest run --config tests/smoke/vitest.smoke.config.ts",
     "build": "tsup",
     "lint": "eslint src/ tests/",
     "lint:fix": "eslint --fix src/ tests/",

@@ -5,6 +5,7 @@ import {
   createPaymentClient,
   Money,
   MinorUnits,
+  Currency,
   PaymentReference,
   Provider,
   ok,
@@ -99,10 +100,11 @@ import {
 
 describe("public-api barrel exports", () => {
   it("exports all documented value exports", () => {
-    expect(VERSION).toBe("0.1.0-RC7");
+    expect(VERSION).toBe("0.1.0-RC8");
     expect(typeof createPaymentClient).toBe("function");
     expect(typeof Money).toBe("function");
     expect(typeof MinorUnits).toBe("function");
+    expect(typeof Currency).toBe("function");
     expect(typeof PaymentReference).toBe("function");
     expect(typeof Provider).toBe("function");
     expect(typeof ok).toBe("function");
@@ -314,6 +316,13 @@ describe("public-api barrel exports", () => {
     expect(isFinalTransferStatus({ kind: "processing" })).toBe(false);
   });
 
+  it("Currency is a runtime value factory, not just a type", () => {
+    expect(typeof Currency).toBe("function");
+    expect(Currency("NGN")).toBe("NGN");
+    expect(() => Currency("xx")).toThrow();
+    expect(() => Currency("NOT_A_CODE")).toThrow();
+  });
+
   it("createMockClient returns a seeded client with MockHttpClient", async () => {
     const { client, http } = createMockClient();
 
@@ -349,7 +358,7 @@ describe("public-api barrel exports", () => {
   });
 
   it("Transfer has optional transferCode", () => {
-    const currency = "NGN" as Parameters<typeof Money>[0]["currency"];
+    const currency = Currency("NGN");
     const transfer: Transfer = {
       id: "500",
       providerId: Provider("paystack"),

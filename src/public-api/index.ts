@@ -1,6 +1,6 @@
 export { VERSION } from "./version.js";
 
-export type { Currency } from "../domain/money/currency.js";
+export { Currency } from "../domain/money/currency.js";
 export { Money, MinorUnits } from "../domain/money/money.js";
 export { PaymentReference } from "../domain/reference/payment-reference.js";
 export { Provider } from "../domain/provider/provider.js";
