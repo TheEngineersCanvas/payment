@@ -1,0 +1,449 @@
+{
+  "name": "@TheEngineersCanvas/payment",
+  "version": "0.1.0-RC12",
+  "description": "Provider-agnostic payment SDK: payments, refunds, payouts, products, subscriptions, billing customers, verified webhooks. Paystack and Bachs adapters included.",
+  "types": "./dist/index.d.ts",
+  "invariants": [
+    "Money is minor units in the SDK; Bachs decimal strings are converted inside the adapter. Never use floating point for money.",
+    "Expected failures return Result<T, E>; branch on result.ok. Only programmer errors throw (ValidationError, ConfigurationError).",
+    "Webhooks are the fulfilment source of truth, never client redirects.",
+    "Webhook verification needs the exact raw body bytes; never re-serialise before verifying.",
+    "Payment references and idempotency keys are app-owned; the SDK never generates payment references.",
+    "Never log secrets or portal-session URLs; the SDK's logger redacts known secret fields.",
+    "Capability calls on an unsupported provider resolve to UnsupportedProviderError (code UNSUPPORTED) instead of throwing."
+  ],
+  "client": [
+    {
+      "member": "payments",
+      "kind": "service",
+      "methods": [
+        "fetch",
+        "initialize",
+        "list",
+        "verify"
+      ]
+    },
+    {
+      "member": "refunds",
+      "kind": "service",
+      "methods": [
+        "create",
+        "fetch"
+      ]
+    },
+    {
+      "member": "transfers",
+      "kind": "service",
+      "methods": [
+        "createRecipient",
+        "fetch",
+        "initiate",
+        "list",
+        "listBankCodes",
+        "resolveAccount"
+      ]
+    },
+    {
+      "member": "webhooks",
+      "kind": "service",
+      "methods": [
+        "receive"
+      ]
+    },
+    {
+      "member": "products",
+      "kind": "service",
+      "methods": [
+        "archive",
+        "create",
+        "fetch",
+        "list",
+        "unarchive",
+        "update"
+      ]
+    },
+    {
+      "member": "subscriptions",
+      "kind": "service",
+      "methods": [
+        "cancel",
+        "emit",
+        "fetch",
+        "list",
+        "update"
+      ]
+    },
+    {
+      "member": "customers",
+      "kind": "service",
+      "methods": [
+        "create",
+        "createPortalSession",
+        "fetch",
+        "list",
+        "update"
+      ]
+    },
+    {
+      "member": "events",
+      "kind": "service",
+      "methods": [
+        "on",
+        "onAny"
+      ]
+    },
+    {
+      "member": "providers",
+      "kind": "service",
+      "methods": [
+        "capabilities",
+        "get",
+        "health",
+        "list"
+      ]
+    },
+    {
+      "member": "health",
+      "kind": "method",
+      "methods": []
+    }
+  ],
+  "providers": [
+    {
+      "id": "paystack",
+      "subscriptionCapability": false,
+      "capabilities": {
+        "supportsAuthorizationUrl": true,
+        "supportsRecurring": true,
+        "supportsPartialRefund": true,
+        "supportsWebhooks": true,
+        "supportsTransfers": true,
+        "supportedCurrencies": [
+          "NGN",
+          "GHS",
+          "ZAR",
+          "KES",
+          "USD"
+        ],
+        "supportedChannels": [
+          "card",
+          "bank",
+          "ussd",
+          "qr",
+          "mobile_money",
+          "bank_transfer"
+        ],
+        "supportedTransferCurrencies": [
+          "NGN",
+          "GHS",
+          "ZAR",
+          "KES"
+        ]
+      }
+    },
+    {
+      "id": "bachs",
+      "subscriptionCapability": true,
+      "capabilities": {
+        "supportsAuthorizationUrl": true,
+        "supportsRecurring": true,
+        "supportsPartialRefund": true,
+        "supportsWebhooks": true,
+        "supportsTransfers": true,
+        "supportedCurrencies": [
+          "USD",
+          "NGN",
+          "GHS",
+          "KES",
+          "MWK",
+          "RWF",
+          "TZS",
+          "UGX",
+          "XAF",
+          "XOF",
+          "ZMW"
+        ],
+        "supportedChannels": [
+          "card",
+          "bank_transfer",
+          "mobile_money",
+          "crypto"
+        ],
+        "supportedTransferCurrencies": [
+          "NGN",
+          "GHS",
+          "KES",
+          "TZS",
+          "UGX",
+          "USD",
+          "GBP",
+          "EUR",
+          "CAD"
+        ]
+      }
+    }
+  ],
+  "errors": [
+    {
+      "name": "CONFIGURATION",
+      "code": "CONFIGURATION"
+    },
+    {
+      "name": "VALIDATION",
+      "code": "VALIDATION"
+    },
+    {
+      "name": "PROVIDER_UNAVAILABLE",
+      "code": "PROVIDER_UNAVAILABLE"
+    },
+    {
+      "name": "NETWORK",
+      "code": "NETWORK"
+    },
+    {
+      "name": "TIMEOUT",
+      "code": "TIMEOUT"
+    },
+    {
+      "name": "WEBHOOK_VALIDATION",
+      "code": "WEBHOOK_VALIDATION"
+    },
+    {
+      "name": "VERIFICATION",
+      "code": "VERIFICATION"
+    },
+    {
+      "name": "REFUND",
+      "code": "REFUND"
+    },
+    {
+      "name": "PROVIDER",
+      "code": "PROVIDER"
+    },
+    {
+      "name": "PROVIDER_BAD_REQUEST",
+      "code": "PROVIDER_BAD_REQUEST"
+    },
+    {
+      "name": "PROVIDER_UNAUTHORIZED",
+      "code": "PROVIDER_UNAUTHORIZED"
+    },
+    {
+      "name": "PROVIDER_NOT_FOUND",
+      "code": "PROVIDER_NOT_FOUND"
+    },
+    {
+      "name": "PROVIDER_CONFLICT",
+      "code": "PROVIDER_CONFLICT"
+    },
+    {
+      "name": "PROVIDER_RATE_LIMIT",
+      "code": "PROVIDER_RATE_LIMIT"
+    },
+    {
+      "name": "UNSUPPORTED",
+      "code": "UNSUPPORTED"
+    },
+    {
+      "name": "INTERNAL",
+      "code": "INTERNAL"
+    }
+  ],
+  "errorCategories": [
+    "configuration",
+    "validation",
+    "provider",
+    "network",
+    "timeout",
+    "webhook",
+    "refund",
+    "verification",
+    "unsupported",
+    "internal"
+  ],
+  "environmentVariables": [
+    "TEC_PAYMENT_DEFAULT_PROVIDER",
+    "TEC_PAYMENT_LOGGING_LEVEL",
+    "TEC_PAYMENT_PAYSTACK_SECRET_KEY",
+    "TEC_PAYMENT_PAYSTACK_WEBHOOK_SECRET",
+    "TEC_PAYMENT_PAYSTACK_BASE_URL",
+    "PAYSTACK_SECRET_KEY",
+    "PAYSTACK_WEBHOOK_SECRET",
+    "PAYSTACK_BASE_URL",
+    "TEC_PAYMENT_BACHS_SECRET_KEY",
+    "TEC_PAYMENT_BACHS_WEBHOOK_SECRET",
+    "TEC_PAYMENT_BACHS_BASE_URL",
+    "TEC_PAYMENT_BACHS_TIMEOUT_MS",
+    "BACHS_SECRET_KEY",
+    "BACHS_WEBHOOK_SECRET",
+    "BACHS_BASE_URL"
+  ],
+  "webhookEvents": {
+    "normalized": [
+      "payment.initialized",
+      "payment.pending",
+      "payment.succeeded",
+      "payment.failed",
+      "payment.underpaid",
+      "checkout.completed",
+      "checkout.expired",
+      "refund.initiated",
+      "refund.succeeded",
+      "refund.failed",
+      "transfer.initiated",
+      "transfer.succeeded",
+      "transfer.failed",
+      "transfer.reversed",
+      "subscription.created",
+      "subscription.updated",
+      "subscription.canceled",
+      "invoice.created",
+      "invoice.paid",
+      "invoice.payment_failed",
+      "customer.created",
+      "customer.updated",
+      "dispute.created",
+      "dispute.updated",
+      "conversion.completed",
+      "conversion.failed",
+      "payment_method.saved",
+      "webhook.received",
+      "unknown"
+    ],
+    "bachs": [
+      {
+        "providerEvent": "collection.succeeded",
+        "normalized": "payment.succeeded"
+      },
+      {
+        "providerEvent": "collection.failed",
+        "normalized": "payment.failed"
+      },
+      {
+        "providerEvent": "collection.underpaid",
+        "normalized": "payment.underpaid"
+      },
+      {
+        "providerEvent": "checkout.completed",
+        "normalized": "checkout.completed"
+      },
+      {
+        "providerEvent": "checkout.expired",
+        "normalized": "checkout.expired"
+      },
+      {
+        "providerEvent": "refund.created",
+        "normalized": "refund.initiated"
+      },
+      {
+        "providerEvent": "refund.paid",
+        "normalized": "refund.succeeded"
+      },
+      {
+        "providerEvent": "refund.failed",
+        "normalized": "refund.failed"
+      },
+      {
+        "providerEvent": "payout.created",
+        "normalized": "transfer.initiated"
+      },
+      {
+        "providerEvent": "payout.paid",
+        "normalized": "transfer.succeeded"
+      },
+      {
+        "providerEvent": "payout.failed",
+        "normalized": "transfer.failed"
+      },
+      {
+        "providerEvent": "customer.subscription.created",
+        "normalized": "subscription.created"
+      },
+      {
+        "providerEvent": "customer.subscription.updated",
+        "normalized": "subscription.updated"
+      },
+      {
+        "providerEvent": "customer.subscription.deleted",
+        "normalized": "subscription.canceled"
+      },
+      {
+        "providerEvent": "invoice.created",
+        "normalized": "invoice.created"
+      },
+      {
+        "providerEvent": "invoice.paid",
+        "normalized": "invoice.paid"
+      },
+      {
+        "providerEvent": "invoice.payment_failed",
+        "normalized": "invoice.payment_failed"
+      },
+      {
+        "providerEvent": "customer.created",
+        "normalized": "customer.created"
+      },
+      {
+        "providerEvent": "customer.updated",
+        "normalized": "customer.updated"
+      },
+      {
+        "providerEvent": "dispute.created",
+        "normalized": "dispute.created"
+      },
+      {
+        "providerEvent": "dispute.updated",
+        "normalized": "dispute.updated"
+      },
+      {
+        "providerEvent": "conversion.completed",
+        "normalized": "conversion.completed"
+      },
+      {
+        "providerEvent": "conversion.failed",
+        "normalized": "conversion.failed"
+      },
+      {
+        "providerEvent": "payment_method.saved",
+        "normalized": "payment_method.saved"
+      }
+    ]
+  },
+  "docs": [
+    {
+      "title": "Agent cookbook",
+      "path": "docs/agents/cookbook.md",
+      "url": "https://github.com/TheEngineersCanvas/payment/blob/master/docs/agents/cookbook.md"
+    },
+    {
+      "title": "Provider-neutral API reference",
+      "path": "docs/public-api.md",
+      "url": "https://github.com/TheEngineersCanvas/payment/blob/master/docs/public-api.md"
+    },
+    {
+      "title": "Bachs integration guide",
+      "path": "docs/bachs-guide.md",
+      "url": "https://github.com/TheEngineersCanvas/payment/blob/master/docs/bachs-guide.md"
+    },
+    {
+      "title": "Architecture",
+      "path": "docs/architecture.md",
+      "url": "https://github.com/TheEngineersCanvas/payment/blob/master/docs/architecture.md"
+    },
+    {
+      "title": "Migration guide",
+      "path": "docs/migration-guide.md",
+      "url": "https://github.com/TheEngineersCanvas/payment/blob/master/docs/migration-guide.md"
+    },
+    {
+      "title": "Provider guide (writing adapters)",
+      "path": "docs/provider-guide.md",
+      "url": "https://github.com/TheEngineersCanvas/payment/blob/master/docs/provider-guide.md"
+    },
+    {
+      "title": "Agent index (llms.txt)",
+      "path": "llms.txt",
+      "url": "https://github.com/TheEngineersCanvas/payment/blob/master/llms.txt"
+    }
+  ]
+}

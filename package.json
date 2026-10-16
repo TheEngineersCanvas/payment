@@ -1,17 +1,22 @@
 {
   "name": "@TheEngineersCanvas/payment",
-  "version": "0.1.0-RC11",
+  "version": "0.1.0-RC12",
   "description": "Framework-agnostic payment abstraction SDK By TheEngineersCanvas",
   "license": "Apache-2.0",
   "author": "TheEngineersCanvas",
   "keywords": [
     "payment",
     "paystack",
+    "bachs",
     "typescript",
     "sdk",
     "nodejs",
     "webhook",
-    "refund"
+    "refund",
+    "subscriptions",
+    "billing",
+    "llm",
+    "ai-agent"
   ],
   "repository": {
     "type": "git",
@@ -39,7 +44,10 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "llms.txt",
+    "public-api.json",
+    "docs/agents/cookbook.md"
   ],
   "engines": {
     "node": ">=18"

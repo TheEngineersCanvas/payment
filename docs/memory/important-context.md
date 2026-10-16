@@ -52,3 +52,4 @@
 2. `tsup` 8.x is the build tool. Changing to `unbuild` or `tsc` directly would require revisiting the exports config.
 3. `vitest` 3.x is the test runner. Tests use `import { describe, it, expect } from "vitest"`, not globals.
 4. Paystack and Bachs are both first-class providers. Provider-specific behaviour is confined to `src/infrastructure/providers/<id>/`; the domain and application layers never branch on provider id.
+5. **Agent-facing artifacts are part of the product.** `llms.txt`, `public-api.json`, and `docs/agents/cookbook.md` are shipped in the npm tarball (`package.json#files`) and must stay accurate: the manifest is regenerated with `bun run scripts/generate-public-api-manifest.ts` whenever the client surface changes, and `tests/contract/public-api-manifest.spec.ts` fails on drift. New public methods must be added to the generator's curated lists only where introspection cannot see them (webhook events, environment variables).

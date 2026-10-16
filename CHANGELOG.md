@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC12] — Unreleased
+
+### Added
+
+- **Agent-facing documentation, shipped in the package.** Any agent that installs `@TheEngineersCanvas/payment` now has a complete, machine-first description of how to use it:
+  - **`llms.txt`** — entry point: invariants, quick start, client surface, provider capability matrix, environment variables, and links to every document (absolute URLs, so an agent without the repo can fetch them).
+  - **`public-api.json`** — machine-readable manifest: client facades and their **introspected** method names, both providers with their runtime capabilities, error codes and categories, environment variables, and the full Bachs webhook-event → normalised-event mapping. Produced by `scripts/generate-public-api-manifest.ts` and enforced by `tests/contract/public-api-manifest.spec.ts`, so it cannot drift from the real API.
+  - **`docs/agents/cookbook.md`** — 12-section, task-by-task cookbook: setup, one-off and catalog checkouts, webhooks (signature rules per provider, event table, retries/dedupe), refunds, payouts, products, subscriptions, customers/portal, errors and retry semantics, offline testing, capability matrix, and a pitfalls checklist.
+  - `package.json#files` now ships `llms.txt`, `public-api.json`, and the cookbook; keywords gain `bachs`, `subscriptions`, `billing`, `llm`, `ai-agent`.
+- **Next.js examples for the full Bachs flow:** verified webhook route, server actions for one-off and subscription checkouts (including product creation), an overlay-checkout client component using `bachs.js`, a portal-session redirect, and a `?checkout_id=` success page. `examples/README.md` documents each and the tunnel requirement for local development.
+
+### Notes
+
+- No runtime or API changes; this release is documentation, tooling, and drift-guard tests (8 new tests).
+- The agent cookbook deliberately documents *why* each rule exists (minor units, raw body, webhook-driven fulfilment, app-owned references), because those are the failure modes that cost real money.
+
 ## [0.1.0-RC11] — Unreleased
 
 ### Added

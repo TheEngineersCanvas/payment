@@ -1,0 +1,94 @@
+# @TheEngineersCanvas/payment
+
+> Framework-agnostic payment SDK for Node 18+. One API over Paystack and Bachs: payments, refunds, transfers/payouts, products, subscriptions, billing customers, and verified webhooks. Zero runtime dependencies, Result-over-throw, money in minor units.
+
+## Agent instructions
+
+Read these before writing code against this package:
+
+- Money is **minor units** in the SDK (`Money({ amount: 2900, currency: "USD" })` is $29.00). Bachs wants major-unit decimal strings; the adapter converts. Never do currency maths with floats.
+- Expected failures return `Result<T, E>` — check `result.ok`. Only programmer errors throw (`ValidationError`, `ConfigurationError`).
+- Webhooks are the fulfilment source of truth, not redirects. Verify the **raw body** before parsing.
+- Payment references are **app-owned**; the SDK never generates them. Pass `idempotencyKey` for retry safety.
+- Never log secrets or portal URLs. The logger redacts common secret fields automatically.
+- Capability-specific calls return `UnsupportedProviderError` (code `UNSUPPORTED`); they do not throw.
+
+## Files
+
+- [docs/agents/cookbook.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/agents/cookbook.md): task-by-task recipes for every capability — payments, webhooks, refunds, payouts, products, subscriptions, customers, portal, errors, testing.
+- [public-api.json](https://github.com/TheEngineersCanvas/payment/blob/master/public-api.json): machine-readable surface — client facades and methods, provider capabilities, error codes, environment variables, webhook events. Generated and drift-tested.
+- [README.md](https://github.com/TheEngineersCanvas/payment/blob/master/README.md): install, quick start, provider matrix.
+- [docs/bachs-guide.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/bachs-guide.md): Bachs end to end, including subscriptions and payouts.
+- [docs/public-api.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/public-api.md): every type and method signature.
+- [docs/architecture.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/architecture.md): layers, ports, and why the SDK is shaped this way.
+- [docs/migration-guide.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/migration-guide.md): replacing direct provider SDK usage.
+- [examples/](https://github.com/TheEngineersCanvas/payment/tree/master/examples): Next.js, Express, Hono, and NestJS integration examples.
+
+## Quick start
+
+```ts
+import { createPaymentClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+
+const client = createPaymentClient({
+  providers: {
+    bachs: {
+      secretKey: process.env.BACHS_SECRET_KEY!,          // sk_sandbox_... or sk_live_...
+      webhookSecret: process.env.BACHS_WEBHOOK_SECRET!,  // whsec_... (required to verify webhooks)
+    },
+  },
+  defaultProvider: "bachs",
+});
+
+const result = await client.payments.initialize({
+  amount: Money({ amount: 7500000, currency: "NGN" }),   // ₦75,000.00
+  reference: PaymentReference("order_123456"),
+  customer: { kind: "new", email: "buyer@example.com" },
+  callbackUrl: "https://your-app.com/checkout/success",
+  idempotencyKey: "checkout_order_123456",
+});
+
+if (!result.ok) return { error: result.error.message };
+redirect(result.value.authorizationUrl!);                 // hosted checkout
+```
+
+Fulfil in the webhook handler, not on the redirect:
+
+```ts
+const event = await client.webhooks.receive({ rawBody, signature, headers });
+if (event.ok && event.value.type === "payment.succeeded") {
+  await fulfilOrder(event.value.payload);                // payload.charge_id, payload.reference
+}
+```
+
+## Client surface
+
+| Member | Covers |
+|---|---|
+| `payments` | initialize (one-off or catalog checkout), verify, fetch, list |
+| `refunds` | create (full/partial), fetch |
+| `transfers` | bank codes, account resolve, recipients, initiate/fetch/list payouts |
+| `webhooks` | receive + verify, any provider, raw body |
+| `products` | catalog CRUD, archive/unarchive (cursor paged) |
+| `subscriptions` | list, fetch, update (plan/trial/card/metadata), cancel |
+| `customers` | create, fetch, update, list/search, portal sessions |
+| `events` | subscribe to domain events (`payment.succeeded`, `subscription.canceled`, ...) |
+| `providers` | introspect configured providers and their capabilities |
+| `health()` | liveness per provider |
+
+## Providers
+
+| Provider | Payments | Refunds | Payouts/transfers | Catalog & subscriptions | Customers & portal |
+|---|---|---|---|---|---|
+| `paystack` | yes | yes | yes | no | no |
+| `bachs` | yes (one-off + catalog) | yes | yes | yes | yes |
+
+Capability calls on a provider without support resolve to `UnsupportedProviderError`; no capability
+probing is required.
+
+## Environment variables
+
+`createPaymentClient.fromEnv()` reads, in precedence order, `TEC_PAYMENT_*` then provider-native keys:
+`PAYSTACK_SECRET_KEY` / `PAYSTACK_WEBHOOK_SECRET` / `PAYSTACK_BASE_URL`,
+`BACHS_SECRET_KEY` / `BACHS_WEBHOOK_SECRET` / `BACHS_BASE_URL` / `BACHS_TIMEOUT_MS`,
+`TEC_PAYMENT_DEFAULT_PROVIDER`, `TEC_PAYMENT_LOGGING_LEVEL`. `sk_sandbox_` keys route to the
+Bachs sandbox automatically.
