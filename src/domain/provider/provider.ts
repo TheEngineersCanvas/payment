@@ -1,6 +1,6 @@
 import { ValidationError } from "../../errors/validation-error.js";
 
-export type Provider = "paystack" | (string & {});
+export type Provider = "paystack" | "bachs" | (string & {});
 
 const PROVIDER_RE = /^[a-z][a-z0-9_]*$/;
 

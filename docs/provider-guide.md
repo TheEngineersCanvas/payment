@@ -39,6 +39,11 @@ amount: Money({ amount: data.amount, currency: data.currency })
 
 // Stripe: amount is in cents  
 amount: Money({ amount: data.amount, currency: data.currency.toUpperCase() })
+
+// Bachs: amount is a decimal string in major units ("29.00") and must be
+// converted at the adapter boundary, never with floating point maths.
+amount: fromBachsAmount(data.amount, data.currency)   // "29.00" -> 2900
+amount: toBachsAmount(Money({ amount: 2900, currency: "USD" }))  // -> "29.00"
 ```
 
 ## Status Mapping
@@ -72,6 +77,7 @@ Each provider signs webhooks differently:
 |----------|--------|-----------|
 | Paystack | `x-paystack-signature` | HMAC-SHA512 (hex) |
 | Stripe | `stripe-signature` | HMAC-SHA256, `t=timestamp,v1=mac` |
+| Bachs | `x-bachs-signature-v2` (preferred) or `x-bachs-signature` + `x-bachs-timestamp` | HMAC-SHA256 (hex) over `"{timestamp}.{rawBody}"`; V2 may carry several `v1=` during secret rotation — accept any match; reject timestamps outside the tolerance (300 s default) |
 
 Use the `WebhookVerifier` port or implement provider-specific logic in the adapter's `parseWebhook` method.
 
@@ -130,3 +136,15 @@ See `src/infrastructure/providers/paystack/` for the complete reference implemen
 - `paystack-mapper.ts` — DTO → domain mapping  
 - `paystack-webhook.ts` — Signature verification and parsing
 - `register.ts` — Provider registration
+
+## Bachs Reference Implementation
+
+See `src/infrastructure/providers/bachs/` for a second reference, useful when a provider
+differs from Paystack in ways that matter:
+
+- `bachs-money.ts` — exact minor-units ⇄ major-unit decimal-string conversion (never floats)
+- `bachs-webhook.ts` — multi-signature (rotation) HMAC verification with a replay window
+- `bachs-adapter.ts` — id-prefix dispatch in `verify()`, charge pre-read before refunding, payouts mapped onto the transfers port
+- `register.ts` — Provider registration; the sandbox host is derived from the API key prefix
+
+Integration guide for consumers: `docs/bachs-guide.md`.

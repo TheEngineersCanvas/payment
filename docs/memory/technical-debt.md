@@ -1,6 +1,6 @@
 # Project Memory: Technical Debt
 
-**Last updated:** 2026-08-04
+**Last updated:** 2026-10-15
 
 ---
 
@@ -16,12 +16,22 @@
 |---|-------|--------|--------|-----|----------|
 | 1 | `Currency` branded union uses `(string & {})` | TypeScript idiom to prevent union collapse. May behave differently in TS 6.x. | Low — type is cosmetic; runtime accepts any string. | Replace with `Currency` namespace + type if TS removes this idiom. | Low |
 | 2 | Error subclasses are structurally identical | Each error file repeats the same pattern (override code, category, httpStatus, isRetryable). ~12 files with nearly identical structure. | Code duplication across error files. | Extract a base helper or use a factory function. Not in v1 — errors are intentionally explicit. Revisit in v2. | Low |
-| 3 | `Provider` type only lists `"paystack"` | No other providers exist yet. `(string & {})` catch-all accepts anything. | Nothing breaks — catch-all handles this. Adding a provider just means adding a literal. | Update when a second provider is implemented. | Low |
 | 4 | Use cases not individually unit tested | Contract tests exercise code through the adapter boundary but coverage tool doesn't credit use case files. Four use cases at 0% coverage (fetch, initialize, list, verify). | False negative in coverage — code is tested through contract/integration tests. | Add unit tests for each use case or configure coverage to account for contract tests. | Low |
-| 5 | `HmacWebhookVerifier` always uses "sha512" | Paystack uses SHA-512. Stripe uses SHA-256. | No impact while Paystack is the only provider. | Make algorithm configurable in the constructor or per-provider config. | Low |
 | 6 | `UlidIdGenerator` generates UUIDs, not ULIDs | Uses `randomUUID()` instead of a real ULID algorithm. | Minor — correlationId format differs from the class name. Consumers expecting sortable ULIDs get UUID v4. | Rename to `RandomIdGenerator` or implement real ULID. | Low |
 | 7 | `Object.freeze` on `attempts` and `metadata` is shallow | Only the array/object reference is frozen; items inside can still be mutated. | Low — violation of `Readonly` contract if consumer mutates items. | Deep-freeze in v2. | Low |
 | 8 | `RefundService.fetch` is unconditional but `fetchRefund?` is optional in the port | Non-Paystack providers get `InternalError("Provider does not support fetching individual refunds")`. | Medium — v2 provider authors forced to implement or break API. | Make mandatory or add a `capabilities.fetchRefund` flag. | Medium |
+| 21 | Currency minor-unit table is hand-maintained | Only the currencies Bachs documents are modelled (two decimals, XOF/XAF zero-decimal). | A 0-decimal currency outside that set would convert 100× wrong. | Ship a full ISO 4217 exponent table and share it across adapters. | Medium |
+| 22 | Bachs partial refunds assume the charge currency | `GET /v1/payments/{id}` exposes `currency` but not `settlement_currency`; Bachs requests refund amounts in the settlement currency, which differs when adaptive pricing converts a charge. | A partial refund against a converted charge may be rejected or mis-sized; full refunds are unaffected (no amount is sent). | Surface `settlement_currency`/`settlement_amount` on `Payment` or read them from the list item when Bachs exposes them on the detail endpoint. | Medium |
+| 23 | Crypto rails are unrepresentable | `Currency` validates `^[A-Z]{3}$`; Bachs crypto assets are `USDT_TRC20`, `USDC_BASE`, `USDT_SOL`, … | Crypto charges and payout destinations surface as parse/validation errors instead of being mapped. | Model asset + network separately if Bachs crypto volumes justify it. | Low |
+| 24 | Bachs payout destinations start in `pending_review` | `TransferRecipient` has no status field, and destinations are only payable once approved. | Callers cannot tell from the SDK result that a freshly created recipient is not yet usable. | Add an optional `status` to `TransferRecipient` (additive, minor version). | Low |
+| 25 | `Payment.customer.id` is `"unknown"` on Bachs payments | The Bachs payment object carries only denormalised `customer { name, email }`; the customer id lives on checkout sessions and subscriptions. | Consumer code keying on `customer.id` sees a placeholder for Bachs. | Populate from the checkout session when the caller verifies by `chk_`, or extend `Payment` with a customer reference. | Low |
+
+## Resolved Debt (v0.1.0-RC10)
+
+| # | Issue | Resolution |
+|---|-------|------------|
+| 3 | `Provider` type only listed `"paystack"` | Added the `"bachs"` literal; the `(string & {})` catch-all still accepts any registered provider id. |
+| 5 | `HmacWebhookVerifier` was described as SHA-512-only | The constructor already accepts `"sha256" \| "sha512"`. Bachs adds its own verifier anyway because its headers carry multiple signatures and a timestamp: HMAC-SHA256 in `bachs-webhook.ts`. |
 
 ## Resolved Debt (v0.1.0-RC1)
 

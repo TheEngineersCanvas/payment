@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "id": "chrg_1a2b3c4d5e",
+      "reference": "order-9001",
+      "status": "succeeded",
+      "is_refundable": true,
+      "amount": "75000.00",
+      "customer_name": "Jane Doe",
+      "customer_email": "jane@example.com",
+      "amount_paid": "75000.00",
+      "amount_remaining": "0.00",
+      "settlement_amount": "73875.00",
+      "settlement_currency": "NGN",
+      "fee": "1125.00",
+      "currency": "NGN",
+      "meta": { "order_id": "ORD-9001" },
+      "transaction_date": "2026-02-22T12:00:00Z",
+      "completed_at": "2026-02-22T12:01:30Z"
+    },
+    {
+      "id": "chrg_9f8e7d6c5b",
+      "reference": "order-9002",
+      "status": "failed",
+      "is_refundable": false,
+      "amount": "100.00",
+      "customer_name": "Ada Lovelace",
+      "customer_email": "ada@example.com",
+      "currency": "USD",
+      "transaction_date": "2026-02-23T10:00:00Z"
+    }
+  ],
+  "pagination": {
+    "next_cursor": "cur_2",
+    "prev_cursor": null,
+    "has_more": true,
+    "limit": 50,
+    "offset": 0,
+    "returned": 2,
+    "total": 52
+  }
+}

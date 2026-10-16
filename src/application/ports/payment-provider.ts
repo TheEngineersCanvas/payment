@@ -29,6 +29,11 @@ export interface ProviderCapabilities {
 export interface ListQuery {
   readonly page?: number;
   readonly perPage?: number;
+  /**
+   * Opaque cursor from a previous `Page.nextCursor`. Providers that paginate
+   * by cursor use it in preference to `page`/`perPage`.
+   */
+  readonly cursor?: string;
   readonly from?: Date;
   readonly to?: Date;
   readonly status?: string;
@@ -40,6 +45,11 @@ export interface Page<T> {
   readonly total: number;
   readonly page: number;
   readonly perPage: number;
+  /**
+   * Opaque cursor for the next page, `null` when there are no more results,
+   * `undefined` for providers that do not paginate by cursor.
+   */
+  readonly nextCursor?: string | null;
 }
 
 export interface HealthStatus {

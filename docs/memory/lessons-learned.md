@@ -1,6 +1,8 @@
 # Project Memory: Lessons Learned
 
-**Last updated:** 2026-08-04---
+**Last updated:** 2026-10-15
+
+---
 
 ## LL-001: `verbatimModuleSyntax` breaks dual type+value re-exports
 
@@ -95,3 +97,39 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 3. Contract test asserts `Currency.NGN === "NGN"`; dist smoke tests assert the constants survive in both CJS and ESM bundles.
 
 **Prevention:** When documenting branded/factory primitives, copy the exact declaration from source — never hand-write an idealized shape. If a type is ambiguous to a reader (e.g. "enum or validator?"), that ambiguity is a product bug: resolve it in the API (namespace constants), not just in prose. LL-005's mirror rule covers shapes, not only names.
+
+---
+
+## LL-008: Money conversion must be exact, and lenient only about representable padding
+
+**Problem:** Bachs requires amounts as major-unit decimal strings (`"29.00"`) while the SDK's invariant is minor units. The first `fromBachsAmount` implementation rejected any fraction with more digits than the currency's exponent, which failed on `"500.00"` for XOF (zero-decimal). The test caught it, but the *right* answer was not to relax the check wholesale — that would have silently accepted a genuine precision loss.
+
+**Root Cause:** "More digits than the currency allows" conflates two different cases: provider padding that is mathematically lossless (`500.00` XOF, `1.000` USD) and real values the currency cannot represent (`1.5` XOF, `12.345` USD). Only the second is an error.
+
+**Resolution:** Extra fraction digits are accepted **only** when every one of them is a zero; the significant part is still sliced to the currency exponent. Scaling uses `BigInt` on split integer/fraction parts — never `parseFloat`, and never `Number(x) * 100` (`0.29 * 100 === 28.999999999999996`).
+
+**Prevention:** When a provider's money format differs from the SDK's, write the converter with integer/string arithmetic and state both rules explicitly in tests: lossless forms accepted, lossy forms rejected. Never use floating-point arithmetic at a currency boundary, and never "fix" a precision test by widening the accepted range — decide which inputs are lossless first.
+
+---
+
+## LL-009: Code against the provider's OpenAPI schema, not its marketing guides
+
+**Problem:** Researching Bachs from its written guides produced several contradictions: the payments status guide documents `open`/`incomplete` statuses and a `substatus` field that appear **nowhere** in the API schema; the `refund.paid` event example shows `status: "paid"` and `fee_bearer: "merchant"` while the refund object's enum is `success` and `org`; the list endpoints use three different envelope shapes. Implementing from the guides would have produced mappers that never match live payloads.
+
+**Root Cause:** Provider documentation pages are written for humans and drift from the machine contract. Guides are edited independently of the schema generator and are rarely re-validated against it.
+
+**Resolution:** Every DTO and status enum in `src/infrastructure/providers/bachs/bachs-types.ts` was taken from the published OpenAPI document (`docs.bachs.io/docs/openapi/openapi.json`), and fixtures keep the exact wire shapes. Status mappers also default unknown values to a fail-safe state (`pending`) because the provider may add values without notice.
+
+**Prevention:** When integrating a third-party API, fetch the machine-readable schema first and treat it as the source of truth; use prose guides only for intent and workflow. Record every guide/schema contradiction in the integration notes, and make status mappers fail safe rather than throw on unknown values.
+
+---
+
+## LL-010: A provider feature that cannot be represented must fail loudly, not approximately
+
+**Problem:** Bachs supports crypto rails whose "currencies" are asset+network strings (`USDT_TRC20`, `USDC_BASE`). The SDK's `Currency` type validates `^[A-Z]{3}$`, so casting those values would have produced a `Money` with a nonsense currency, and letting the validator throw would have failed payment mapping in an unhelpful place.
+
+**Root Cause:** The domain models ISO 4217 only. Crypto is a different concept (asset + network), and pretending it is a currency is the actual bug.
+
+**Resolution:** Crypto payout destinations and charges surface as explicit parse/validation errors naming the field, the limitation is documented in `docs/bachs-guide.md`, and it is tracked as technical debt rather than approximated. Where a secondary field (fees) could be crypto-denominated, the fee is dropped with a comment instead of failing the whole payment.
+
+**Prevention:** At a domain boundary, prefer a clear failure over a lossy cast. Document the gap in the integration guide and technical debt so the product decision (extend the domain vs. stay unsupported) is explicit rather than accidental.

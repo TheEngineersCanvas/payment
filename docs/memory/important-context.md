@@ -17,6 +17,9 @@
 1. **Money is in minor units.** Always. `Money.amount` is kobo/cents/paisa. Major unit representations are purely a UI concern.
 2. **Reference is app-owned.** The SDK never generates payment references. The application provides them. This makes idempotency controllable by the app.
 3. **Webhook raw body is mandatory.** Signature verification requires the exact bytes received, not a re-serialized JSON. Applications must capture `req.rawBody`.
+4. **Provider wire formats are adapter concerns.** Bachs requires major-unit decimal strings (`"29.00"`) and explicitly forbids minor units; the domain still carries minor units and `src/infrastructure/providers/bachs/bachs-money.ts` is the only converter (string/BigInt arithmetic, never floats). Bachs zero-decimal currencies: XOF, XAF.
+5. **Provider id semantics differ and the adapter absorbs it.** Paystack `verify()` looks up by reference; Bachs has no reference lookup, so its `verify()` accepts a checkout id (`chk_`) or payment id (`ch_`/`pay_`/`chrg_`) and rejects app-owned references with a guidance error. Fulfilment is always webhook-driven.
+6. **Bachs payouts are the SDK's transfers.** Bachs `POST /v1/payouts` (to a payout destination `pd_...`) maps onto `client.transfers`; Bachs' own `/v1/transfers` endpoints are Connect platform↔account movements and are not used.
 
 ## Security Rules
 
@@ -24,6 +27,8 @@
 2. **HMAC is constant-time.** Webhook verification uses `crypto.timingSafeEqual`, never `===`.
 3. **HTTPS only.** `HttpClient` rejects `http://` URLs at construction time.
 4. **Error messages are safe to return to users.** `PaymentError` subclasses have a generic `message`; details live in `meta` and `cause`.
+5. **Bachs webhook signing secret is separate from the API key.** Bachs signs with a per-endpoint `whsec_...` secret (HMAC-SHA256 over `"{timestamp}.{rawBody}"`). The adapter never falls back to the secret key; a missing webhook secret returns a validation error instead of silently failing verification.
+6. **Replay protection.** Bachs webhook deliveries outside a 300 s tolerance window (configurable via `options.webhookToleranceSeconds`) are rejected. `X-Bachs-Signature-V2` may carry several `v1=` values during secret rotation; any match is accepted.
 
 ## API Conventions
 
@@ -44,4 +49,4 @@
 1. Node 18+ is the minimum runtime. `fetch`, `AbortController`, `crypto` are available globally.
 2. `tsup` 8.x is the build tool. Changing to `unbuild` or `tsc` directly would require revisiting the exports config.
 3. `vitest` 3.x is the test runner. Tests use `import { describe, it, expect } from "vitest"`, not globals.
-4. Paystack is the only v1 provider. Other providers are v2+.
+4. Paystack and Bachs are both first-class providers. Provider-specific behaviour is confined to `src/infrastructure/providers/<id>/`; the domain and application layers never branch on provider id.

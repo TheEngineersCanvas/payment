@@ -1,0 +1,190 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import type { Clock } from "../../../application/ports/clock.js";
+import { parseBachsWebhook } from "./bachs-webhook.js";
+
+const SECRET = "whsec_test_123";
+const NOW = new Date("2026-10-15T12:00:00.000Z");
+const NOW_SECONDS = Math.floor(NOW.getTime() / 1000);
+
+const clock: Clock = { now: () => NOW };
+
+function sign(timestamp: number, body: string, secret = SECRET): string {
+  return createHmac("sha256", secret).update(`${timestamp}.${body}`, "utf8").digest("hex");
+}
+
+function envelope(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    id: "evt_3ab4e0d5d27445cf8a52ab3d8cb8f0b1",
+    type: "collection.succeeded",
+    created_at: "2026-10-15T11:59:00.000000+00:00",
+    organization_id: "acct_7KpQ2mNv4XbR9dLc",
+    data: { charge_id: "ch_1a2b3c4d5e6f", reference: "ORD-2026-1041", amount: "75000.00", currency: "NGN" },
+    ...overrides,
+  });
+}
+
+function parse(headers: Record<string, string>, body: string) {
+  return parseBachsWebhook(headers, body, { webhookSecret: SECRET }, clock);
+}
+
+describe("parseBachsWebhook", () => {
+  it("verifies the original X-Bachs-Signature/X-Bachs-Timestamp pair", () => {
+    const body = envelope();
+    const result = parse(
+      {
+        "x-bachs-timestamp": String(NOW_SECONDS),
+        "x-bachs-signature": sign(NOW_SECONDS, body),
+      },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.type).toBe("payment.succeeded");
+    expect(result.value.originalType).toBe("collection.succeeded");
+    expect(result.value.provider).toBe("bachs");
+    expect(result.value.id).toBe("evt_3ab4e0d5d27445cf8a52ab3d8cb8f0b1");
+    expect(result.value.createdAt.toISOString()).toBe("2026-10-15T11:59:00.000Z");
+  });
+
+  it("verifies X-Bachs-Signature-V2", () => {
+    const body = envelope();
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts a delivery when any v1 signature matches (secret rotation)", () => {
+    const body = envelope();
+    const rotated = `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body, "whsec_old")},v1=${sign(NOW_SECONDS, body)}`;
+    const result = parse({ "x-bachs-signature-v2": rotated }, body);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects a delivery signed with a different secret", () => {
+    const body = envelope();
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body, "whsec_other")}` },
+      body,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toBe("Invalid Bachs webhook signature");
+  });
+
+  it("rejects a stale timestamp", () => {
+    const staleSeconds = NOW_SECONDS - 3600;
+    const body = envelope();
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${staleSeconds},v1=${sign(staleSeconds, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toBe("Bachs webhook timestamp is outside the tolerance window");
+  });
+
+  it("honours a configurable tolerance", () => {
+    const olderSeconds = NOW_SECONDS - 120;
+    const body = envelope();
+    const signature = sign(olderSeconds, body);
+
+    const strict = parseBachsWebhook(
+      { "x-bachs-signature-v2": `t=${olderSeconds},v1=${signature}` },
+      body,
+      { webhookSecret: SECRET, toleranceSeconds: 60 },
+      clock,
+    );
+    const relaxed = parseBachsWebhook(
+      { "x-bachs-signature-v2": `t=${olderSeconds},v1=${signature}` },
+      body,
+      { webhookSecret: SECRET, toleranceSeconds: 600 },
+      clock,
+    );
+
+    expect(strict.ok).toBe(false);
+    expect(relaxed.ok).toBe(true);
+  });
+
+  it("rejects a tampered body", () => {
+    const body = envelope();
+    const signature = sign(NOW_SECONDS, body);
+    const tampered = body.replace("75000.00", "750000.00");
+
+    const result = parse({ "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${signature}` }, tampered);
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects missing signature headers", () => {
+    const body = envelope();
+    expect(parse({}, body).ok).toBe(false);
+    expect(parse({ "x-bachs-signature-v2": `t=${NOW_SECONDS}` }, body).ok).toBe(false);
+  });
+
+  it("rejects a missing signing secret before looking at the payload", () => {
+    const body = envelope();
+    const result = parseBachsWebhook({}, body, { webhookSecret: "" }, clock);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toContain("signing secret");
+  });
+
+  it("rejects invalid JSON", () => {
+    const body = "{not-json";
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toBe("Invalid webhook body: not valid JSON");
+  });
+
+  it("rejects a body without an event id or type", () => {
+    const body = JSON.stringify({ data: {} });
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+    expect(result.ok).toBe(false);
+  });
+
+  it("looks up headers case-insensitively", () => {
+    const body = envelope();
+    const result = parse({ "X-Bachs-Signature-V2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` }, body);
+    expect(result.ok).toBe(true);
+  });
+
+  it("keeps unrecognised event types as unknown with the original preserved", () => {
+    const body = envelope({ type: "some.future.event" });
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.type).toBe("unknown");
+    expect(result.value.originalType).toBe("some.future.event");
+  });
+
+  it("exposes the raw envelope and the data payload", () => {
+    const body = envelope();
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.payload["charge_id"]).toBe("ch_1a2b3c4d5e6f");
+    expect(result.value.raw["organization_id"]).toBe("acct_7KpQ2mNv4XbR9dLc");
+  });
+});

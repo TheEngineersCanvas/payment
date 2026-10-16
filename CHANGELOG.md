@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC10] — Unreleased
+
+### Added
+
+- **Bachs provider (`"bachs"`)** — full adapter over the Bachs REST API with zero runtime dependencies:
+  - **Payments:** `initialize()` creates a hosted checkout session (ad-hoc `pricing`), returning the checkout URL as `authorizationUrl`; `verify()` accepts a checkout id (`chk_`) or payment id (`ch_`/`pay_`/`chrg_`) — Bachs has no lookup-by-reference, so app-owned references are rejected with a guidance error; `fetch()` and cursor-capable `list()` included.
+  - **Refunds:** `refund()` reads the charge first for the currency and the `is_refundable` pre-check, then maps Bachs' asynchronous `processing|success|failed` states; `fetchRefund()` included. One non-failed refund per charge (Bachs rule).
+  - **Webhooks:** HMAC-SHA256 verification over `"{timestamp}.{rawBody}"`. Prefers `X-Bachs-Signature-V2` and accepts **any** matching `v1=` (secret rotation), falls back to `X-Bachs-Signature` + `X-Bachs-Timestamp`, enforces a 300 s replay window (configurable via `options.webhookToleranceSeconds`), and requires the endpoint signing secret (`whsec_...`) rather than falling back to the API key. Ten event families normalise onto the SDK vocabulary (`collection.*` → `payment.*`, `refund.*`, `payout.*` → `transfer.*`, `customer.subscription.*`, `invoice.*`, plus checkout/dispute/customer/conversion pass-throughs); unmapped types stay `unknown` with `originalType` preserved.
+  - **Payouts:** Bachs payouts map onto the existing transfers domain — `createRecipient()` → payout destination, `initiateTransfer()`/`fetchTransfer()`/`listTransfers()` → `/v1/payouts`, plus `listBankCodes()` and `resolveAccount()`.
+  - **Money:** exact minor-units ⇄ Bachs decimal-string conversion (`bachs-money.ts`) using string/BigInt arithmetic — never floats. XOF/XAF zero-decimal handling; extra fraction digits accepted only when they are trailing zeros.
+  - **Environment routing:** `sk_sandbox_` keys automatically use `https://sandbox-api.bachs.io`; anything else uses production; `baseUrl` overrides.
+- **`ListQuery.cursor`** and **`Page.nextCursor`** — additive, optional cursor pagination fields. Offset-based providers (Paystack) are unaffected.
+- **`fromEnv()` Bachs variables:** `TEC_PAYMENT_BACHS_SECRET_KEY` / `BACHS_SECRET_KEY`, `TEC_PAYMENT_BACHS_WEBHOOK_SECRET` / `BACHS_WEBHOOK_SECRET`, `TEC_PAYMENT_BACHS_BASE_URL` / `BACHS_BASE_URL`, `TEC_PAYMENT_BACHS_TIMEOUT_MS`.
+- **`Provider` union** gains the `"bachs"` literal.
+- New tests: 16 money-conversion, 34 mapper, 14 webhook, and 21 provider-contract tests (`tests/contract/bachs-contract.spec.ts`) with eight Bachs fixtures.
+
+### Notes
+
+- No breaking changes. `ProviderCapabilities.supportsRecurring` is now honest for Bachs (recurring checkouts exist); creating subscriptions through the SDK API arrives in RC11.
+- `docs/memory/technical-debt.md` gains five entries covering the ISO-4217 table, settlement-currency refunds, crypto rails, payout-destination review status, and `customer.id` on Bachs payments.
+
 ## [0.1.0-RC9] — Unreleased
 
 ### Added

@@ -1,4 +1,5 @@
 import "../infrastructure/providers/paystack/register.js";
+import "../infrastructure/providers/bachs/register.js";
 
 import type { PaymentClientConfig } from "../application/client-config.js";
 import type { PaymentClient } from "../application/payment-client.js";
@@ -157,6 +158,20 @@ export function fromEnv(): PaymentClient {
       secretKey: paystackKey,
       webhookSecret: process.env.TEC_PAYMENT_PAYSTACK_WEBHOOK_SECRET ?? process.env.PAYSTACK_WEBHOOK_SECRET,
       baseUrl: process.env.TEC_PAYMENT_PAYSTACK_BASE_URL ?? process.env.PAYSTACK_BASE_URL,
+    };
+  }
+
+  const bachsKey = process.env.TEC_PAYMENT_BACHS_SECRET_KEY ?? process.env.BACHS_SECRET_KEY;
+  if (bachsKey) {
+    providers.bachs = {
+      secretKey: bachsKey,
+      // Bachs signs webhooks with the endpoint signing secret (whsec_...),
+      // never with the API key, so there is no fallback here.
+      webhookSecret: process.env.TEC_PAYMENT_BACHS_WEBHOOK_SECRET ?? process.env.BACHS_WEBHOOK_SECRET,
+      baseUrl: process.env.TEC_PAYMENT_BACHS_BASE_URL ?? process.env.BACHS_BASE_URL,
+      timeoutMs: process.env.TEC_PAYMENT_BACHS_TIMEOUT_MS
+        ? Number(process.env.TEC_PAYMENT_BACHS_TIMEOUT_MS)
+        : undefined,
     };
   }
 

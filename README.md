@@ -196,11 +196,13 @@ PaymentModule.forRoot(config, { webhookPath: "hooks/paystack" });
 
 | Provider | Status |
 |----------|--------|
-| Paystack | Live — payments, webhooks, refunds |
+| Paystack | Live — payments, webhooks, refunds, transfers |
+| Bachs | Live — payments (hosted checkout), webhooks, refunds, payouts |
 
 ## Documentation
 
 - **[Public API Reference](docs/public-api.md)** — Complete type and method reference
+- **[Bachs Integration Guide](docs/bachs-guide.md)** — Checkout, webhooks, refunds, payouts for Bachs
 - **[Architecture](docs/architecture.md)** — Hexagonal architecture overview
 - **[Security](docs/security.md)** — Threat model, webhook verification, secret handling
 - **[Extension Guide](docs/extension-guide.md)** — Adding providers, custom components
