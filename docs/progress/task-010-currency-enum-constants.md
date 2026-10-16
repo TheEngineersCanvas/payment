@@ -4,7 +4,7 @@
 
 ## Objective
 
-Resolve the residual ambiguity the Kotya agent surfaced after the RC8 fix: `Currency` is a validator factory, not an enum — `Currency.NGN` did not exist, and the docs' branded-type blocks described fictional `__brand` shapes that hid the ISO literal union. Make the API unambiguous and the docs truthful.
+Resolve the residual ambiguity a consumer integration surfaced after the RC8 fix: `Currency` is a validator factory, not an enum — `Currency.NGN` did not exist, and the docs' branded-type blocks described fictional `__brand` shapes that hid the ISO literal union. Make the API unambiguous and the docs truthful.
 
 ## Summary
 
@@ -30,8 +30,8 @@ Resolve the residual ambiguity the Kotya agent surfaced after the RC8 fix: `Curr
 ## Design Decisions
 
 1. **Namespace merge onto the function** — TS declaration merging (`type` + `function` + `namespace` all named `Currency`) keeps a single public name with zero breaking change; constants are plain strings typed as `Currency`.
-2. **Constants are pre-validated** — zero validation cost for compile-time-known codes; the validator remains for runtime input (Kotya's `'NGN'` literals and `Currency('NGN')` both keep working, and `Currency.NGN` becomes the recommended idiom).
-3. **Fix all four doc blocks, not just Currency** — PaymentReference and MinorUnits were equally fictional (`unique symbol` brands documented as `__brand`); leaving them would repeat the exact bug Kotya hit.
+2. **Constants are pre-validated** — zero validation cost for compile-time-known codes; the validator remains for runtime input (consumer `'NGN'` literals and `Currency('NGN')` both keep working, and `Currency.NGN` becomes the recommended idiom).
+3. **Fix all four doc blocks, not just Currency** — PaymentReference and MinorUnits were equally fictional (`unique symbol` brands documented as `__brand`); leaving them would repeat the exact bug consumers hit.
 
 ## API Changes
 
@@ -68,7 +68,7 @@ bun run test:dist     # build + 2 smoke tests (CJS + ESM, incl. Currency.NGN)
 
 ## Future Improvements
 
-- Document `Currency` idioms in `examples/` if Kotya validation surfaces ergonomic gaps.
+- Document `Currency` idioms in `examples/` if consumer validation surfaces ergonomic gaps.
 
 ## Related Tasks
 

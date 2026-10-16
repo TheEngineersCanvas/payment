@@ -1,10 +1,10 @@
-# Task: Currency Runtime Export Fix (Kotya Tech Debt #20)
+# Task: Currency Runtime Export Fix (Consumer Tech Debt #20)
 
 **Date:** 2026-08-04
 
 ## Objective
 
-Fix the consumer-found bug where `Currency` was missing from the runtime exports of the built package — `require("@TheEngineersCanvas/payment").Currency` was `undefined` in the CJS build while the `.d.ts` declared a callable function. Kotya worked around it with `'NGN'` literals and flagged it as Tech Debt #20 for the SDK author.
+Fix the consumer-found bug where `Currency` was missing from the runtime exports of the built package — `require("@TheEngineersCanvas/payment").Currency` was `undefined` in the CJS build while the `.d.ts` declared a callable function. The consumer worked around it with `'NGN'` literals and flagged it as Tech Debt #20 for the SDK author.
 
 ## Summary
 
@@ -37,7 +37,7 @@ Bump: `0.1.0-RC7` → `0.1.0-RC8`.
 
 1. **Fix at the barrel, not the source module** — `currency.ts` already exports both forms correctly; only the public barrel's `export type` was wrong.
 2. **Contract test as type-level guard** — calling `Currency("NGN")` in the contract test makes any regression to `export type` a TS compile error (that's exactly the error the old cast was hiding).
-3. **Dist smoke tests via real `node` subprocesses** — vitest transforms ESM in-process, so loading `dist/index.js` through vitest would not faithfully represent the consumer runtime. Spawning `node` with `require`/`--input-type=module` mirrors what Kotya's runtime does.
+3. **Dist smoke tests via real `node` subprocesses** — vitest transforms ESM in-process, so loading `dist/index.js` through vitest would not faithfully represent the consumer runtime. Spawning `node` with `require`/`--input-type=module` mirrors what a consumer runtime does.
 4. **Isolated test config** — smoke tests require `dist/` to exist; excluded from the default `bun run test` (which runs before build) and run via `bun run test:dist` / `scripts/verify-build.sh` after build.
 
 ## API Changes
@@ -90,5 +90,5 @@ fix: export Currency as runtime value (was type-only), bump to 0.1.0-RC8
 - Contract test now uses Currency('NGN') as a value (type-level guard)
 - Add dist smoke tests (bun run test:dist) asserting runtime exports in
   built CJS/ESM artifacts; wire into verify-build.sh
-- Resolves Kotya Tech Debt #20
+- Resolves consumer Tech Debt #20
 ```

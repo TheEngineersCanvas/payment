@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`Currency` enum-style constants:** `Currency.NGN`, `Currency.GHS`, `Currency.ZAR`, `Currency.KES`, `Currency.USD`, `Currency.EUR`, `Currency.GBP` — pre-validated constants merged onto the validator function via a TS namespace. Both idioms now work: `Currency.NGN` (known at compile time) and `Currency("NGN")` (runtime input). Resolves the "is it an enum?" ambiguity flagged during Kotya integration. Non-breaking and additive.
+- **`Currency` enum-style constants:** `Currency.NGN`, `Currency.GHS`, `Currency.ZAR`, `Currency.KES`, `Currency.USD`, `Currency.EUR`, `Currency.GBP` — pre-validated constants merged onto the validator function via a TS namespace. Both idioms now work: `Currency.NGN` (known at compile time) and `Currency("NGN")` (runtime input). Resolves the "is it an enum?" ambiguity flagged during consumer integration. Non-breaking and additive.
 
 ### Fixed
 
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`Currency` now exported as a runtime value from the public barrel** (previously `export type { Currency }`). The type-only export meant the bundled CJS build had no `exports.Currency` — `require("@TheEngineersCanvas/payment").Currency` was `undefined` even though the `.d.ts` declared a callable function, crashing consumers who used `Currency("NGN")` at runtime (found during Kotya integration; Kotya Tech Debt #20). `Currency("NGN")` now works identically in ESM and CJS.
+- **`Currency` now exported as a runtime value from the public barrel** (previously `export type { Currency }`). The type-only export meant the bundled CJS build had no `exports.Currency` — `require("@TheEngineersCanvas/payment").Currency` was `undefined` even though the `.d.ts` declared a callable function, crashing consumers who used `Currency("NGN")` at runtime (found by a consumer during integration; consumer Tech Debt #20). `Currency("NGN")` now works identically in ESM and CJS.
 - Contract test now uses `Currency("NGN")` as a value (regression guard) and added a `Currency` runtime-factory behavior test.
 - Added dist smoke tests (`bun run test:dist`) that spawn real `node` processes against the built ESM and CJS artifacts, asserting `Currency`, `Money`, `MinorUnits`, and `PaymentReference` are runtime exports. Wired into `scripts/verify-build.sh`.
 

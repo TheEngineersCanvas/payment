@@ -1,10 +1,10 @@
-# Task: Consumer SDK Changes (Kotya Requests)
+# Task: Consumer SDK Changes (Consumer Requests)
 
 **Date:** 2026-08-03
 
 ## Objective
 
-Implement the three change requests raised by the Kotya consumer integration (researched against Kotya's `ResolveBankAccountResponseDto`, payout processor, and webhook needs) so Kotya can integrate the SDK.
+Implement the three change requests raised by a consumer integration (researched against its account-response DTO, payout processor, and webhook needs) so the consumer can integrate the SDK.
 
 ## Summary
 
@@ -55,7 +55,7 @@ Implement the three change requests raised by the Kotya consumer integration (re
 
 1. **Options A: zero-dependency guard** — a fixed-window in-memory limiter inside the SDK, no `@nestjs/throttler` peer dep. Consumers get rate limiting with zero setup; multi-instance deployments documented to rate limit at the reverse proxy.
 2. **DI token for options** — `@UseGuards` classes are auto-registered as injectables, so Nest instantiates the guard directly; options are injected via `WEBHOOK_RATE_LIMIT_OPTIONS` token (standard Nest pattern), not a factory provider.
-3. **`bankId` optional** — port stays provider-agnostic (Paystack returns `bank_id`; future providers may not). Kotya coalesces with `?? null`.
+3. **`bankId` optional** — port stays provider-agnostic (Paystack returns `bank_id`; future providers may not). The consumer coalesces with `?? null`.
 4. **`transferCode` optional** — domain stays provider-agnostic; Paystack always supplies it in practice.
 5. **Rate limiting opt-in** — no behavior change for existing consumers; CHANGELOG marks path rename as breaking.
 

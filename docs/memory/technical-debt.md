@@ -8,7 +8,7 @@
 
 | # | Issue | Resolution |
 |---|-------|------------|
-| 20 | `Currency` missing from runtime exports — CJS `require("@TheEngineersCanvas/payment").Currency` was `undefined` while `.d.ts` declared a callable function (found during Kotya integration) | Public barrel changed `export type { Currency }` → `export { Currency }` in `src/public-api/index.ts`. Contract test now calls `Currency("NGN")` as a value (type-level regression guard) plus a runtime-factory behavior test. Added dist smoke tests (`tests/smoke/dist-currency.spec.ts`, `bun run test:dist`) that spawn real `node` against the built CJS and ESM artifacts, asserting `Currency`, `Money`, `MinorUnits`, `PaymentReference` are runtime exports. Wired into `scripts/verify-build.sh`. |
+| 20 | `Currency` missing from runtime exports — CJS `require("@TheEngineersCanvas/payment").Currency` was `undefined` while `.d.ts` declared a callable function (found during a consumer integration) | Public barrel changed `export type { Currency }` → `export { Currency }` in `src/public-api/index.ts`. Contract test now calls `Currency("NGN")` as a value (type-level regression guard) plus a runtime-factory behavior test. Added dist smoke tests (`tests/smoke/dist-currency.spec.ts`, `bun run test:dist`) that spawn real `node` against the built CJS and ESM artifacts, asserting `Currency`, `Money`, `MinorUnits`, `PaymentReference` are runtime exports. Wired into `scripts/verify-build.sh`. |
 
 ## Current Debt
 
