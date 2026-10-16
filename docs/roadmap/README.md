@@ -17,6 +17,7 @@
 | Consumer-found bugfix | v0.1.0-RC8 | `Currency` now a runtime export (was type-only → CJS `require().Currency` = `undefined`, consumer Tech Debt #20); dist smoke tests | ✅ |
 | Currency ergonomics | v0.1.0-RC9 | `Currency.NGN` enum constants + validator namespace; docs branded-type blocks corrected (Currency/Provider/PaymentReference/MinorUnits) | ✅ |
 | **7.1 Bachs provider core** | **v0.1.0-RC10** | **Bachs adapter: hosted checkout sessions, payments, refunds, HMAC-SHA256 webhook verification (`X-Bachs-Signature-V2` + rotation), payouts, bank reference, exact minor-units ⇄ decimal-string money, sandbox routing by key prefix** | ✅ |
+| **7.2 Subscriptions & catalog** | **v0.1.0-RC11** | **`client.products` / `client.subscriptions` / `client.customers` (provider-agnostic), `SubscriptionProvider` port + `UnsupportedProviderError`, catalog checkouts (`PaymentRequest.products`), Bachs products/subscriptions/customers/portal sessions, subscription events** | ✅ |
 
 ## In Progress
 
@@ -25,7 +26,7 @@
 | Sub-phase | Version | Feature | Status |
 |-----------|---------|---------|--------|
 | 7.1 | v0.1.0-RC10 | Bachs provider core: payments, refunds, webhooks, payouts | ✅ |
-| 7.2 | v0.1.0-RC11 | Subscriptions & catalog: products, subscriptions, customers, portal sessions, provider-agnostic facades, `UnsupportedProviderError` | ⬜ |
+| 7.2 | v0.1.0-RC11 | Subscriptions & catalog: products, subscriptions, customers, portal sessions, provider-agnostic facades, `UnsupportedProviderError` | ✅ |
 | 7.3 | v0.1.0-RC12 | Next.js examples (hosted + overlay checkout, webhook route, portal), Bachs cookbook for AI agents, generated `public-api.json`, root `llms.txt` | ⬜ |
 
 Phase 7 is additive; it does not change the v1.0.0 criteria.

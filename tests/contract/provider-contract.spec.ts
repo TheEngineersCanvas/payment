@@ -86,6 +86,17 @@ describe("Provider contract — Paystack", () => {
       const result = await adapter.initialize(createBaseRequest());
       expect(result.ok).toBe(false);
     });
+
+    it("rejects catalog checkouts it cannot serve", async () => {
+      const result = await adapter.initialize(
+        createBaseRequest({ products: [{ productId: "prod_abc123", quantity: 1 }] }),
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.code).toBe("UNSUPPORTED");
+      expect(http.getRequests()).toHaveLength(0);
+    });
   });
 
   describe("verify", () => {

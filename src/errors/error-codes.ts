@@ -13,6 +13,7 @@ export const ErrorCode = {
   PROVIDER_NOT_FOUND: "PROVIDER_NOT_FOUND",
   PROVIDER_CONFLICT: "PROVIDER_CONFLICT",
   PROVIDER_RATE_LIMIT: "PROVIDER_RATE_LIMIT",
+  UNSUPPORTED: "UNSUPPORTED",
   INTERNAL: "INTERNAL",
 } as const;
 
@@ -27,6 +28,7 @@ export const ErrorCategory = {
   WEBHOOK: "webhook",
   REFUND: "refund",
   VERIFICATION: "verification",
+  UNSUPPORTED: "unsupported",
   INTERNAL: "internal",
 } as const;
 

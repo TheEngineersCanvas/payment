@@ -372,6 +372,199 @@ export interface BachsResolveBankAccountResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Products (catalog)
+// ---------------------------------------------------------------------------
+
+export type BachsPriceType = "fixed" | "free" | "custom";
+
+export interface BachsCurrencyOptionInput {
+  readonly currency: string;
+  readonly amount?: string | null;
+  readonly preset_amount?: string | null;
+  readonly minimum_amount?: string | null;
+  readonly maximum_amount?: string | null;
+}
+
+export interface BachsPriceInput {
+  readonly currency: string;
+  readonly price_type?: BachsPriceType | null;
+  readonly amount?: string | null;
+  readonly preset_amount?: string | null;
+  readonly minimum_amount?: string | null;
+  readonly maximum_amount?: string | null;
+  readonly currency_options?: ReadonlyArray<BachsCurrencyOptionInput> | null;
+}
+
+/**
+ * Cadence as products express it (`frequency`). Checkout sessions report the
+ * same idea as `interval_count` — the two are not interchangeable on the wire.
+ */
+export interface BachsProductCadence {
+  readonly interval: "day" | "week" | "month" | "year";
+  readonly frequency: number;
+}
+
+export interface BachsCreateProductRequest {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly price: BachsPriceInput;
+  readonly billing_cycle?: BachsProductCadence | null;
+  readonly trial_period?: BachsProductCadence | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+}
+
+export interface BachsUpdateProductRequest {
+  readonly name?: string;
+  readonly description?: string | null;
+  readonly price?: {
+    readonly amount?: string | null;
+    readonly currency_options?: ReadonlyArray<BachsCurrencyOptionInput>;
+  };
+  readonly trial_period?: BachsProductCadence | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+}
+
+export interface BachsCurrencyOptionResponse {
+  readonly currency: string;
+  readonly amount?: string | null;
+  readonly minimum_amount?: string | null;
+  readonly maximum_amount?: string | null;
+}
+
+export interface BachsPriceResponse {
+  readonly currency: string;
+  readonly price_type?: BachsPriceType;
+  readonly amount?: string | null;
+  readonly preset_amount?: string | null;
+  readonly minimum_amount?: string | null;
+  readonly maximum_amount?: string | null;
+  readonly currency_options?: ReadonlyArray<BachsCurrencyOptionResponse> | null;
+}
+
+export interface BachsProductResponse {
+  readonly id: string;
+  readonly organization_id?: string;
+  readonly name: string;
+  readonly description?: string | null;
+  readonly price: BachsPriceResponse;
+  readonly status: "active" | "archived";
+  readonly billing_cycle?: BachsProductCadence | null;
+  readonly trial_period?: BachsProductCadence | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly archived_at?: string | null;
+}
+
+export type BachsProductListResponse = BachsListResponse<BachsProductResponse>;
+
+// ---------------------------------------------------------------------------
+// Subscriptions
+// ---------------------------------------------------------------------------
+
+export type BachsSubscriptionStatus = "trialing" | "active" | "past_due" | "unpaid" | "canceled" | "paused";
+
+export interface BachsSubscriptionCustomer {
+  readonly customer_id: string;
+  readonly email: string;
+  readonly name?: string | null;
+  readonly phone_number?: string | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+  readonly created_at?: string | null;
+  readonly updated_at?: string | null;
+}
+
+export interface BachsSubscriptionProductInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string | null;
+  readonly status?: string;
+  readonly billing_cycle?: BachsProductCadence | null;
+  readonly trial_period?: BachsProductCadence | null;
+  readonly created_at?: string | null;
+  readonly updated_at?: string | null;
+}
+
+export interface BachsSubscriptionResponse {
+  readonly id: string;
+  readonly customer: BachsSubscriptionCustomer;
+  readonly payment_method_id?: string | null;
+  readonly status: BachsSubscriptionStatus;
+  readonly currency: string;
+  readonly amount: string;
+  readonly billing_cycle: BachsProductCadence;
+  readonly quantity?: number;
+  readonly current_period_start?: string | null;
+  readonly current_period_end?: string | null;
+  readonly next_billed_at?: string | null;
+  readonly trial_end?: string | null;
+  readonly cancel_at_period_end?: boolean;
+  readonly canceled_at?: string | null;
+  readonly created_at?: string | null;
+  readonly product?: BachsSubscriptionProductInfo | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+}
+
+export type BachsSubscriptionListResponse = BachsListResponse<BachsSubscriptionResponse>;
+
+export interface BachsUpdateSubscriptionRequest {
+  readonly product_id?: string;
+  readonly trial_end?: string;
+  readonly payment_method_id?: string;
+  /** Bachs merges provided keys; an empty string clears every key. */
+  readonly metadata?: Readonly<Record<string, unknown>> | "";
+  readonly proration_behavior?: "invoice_now" | "next_cycle" | "none";
+}
+
+export interface BachsCancelSubscriptionRequest {
+  readonly cancel_at_period_end?: boolean;
+  readonly reason?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Customers and the customer portal
+// ---------------------------------------------------------------------------
+
+export interface BachsCreateCustomerRequest {
+  readonly email: string;
+  readonly name?: string | null;
+  readonly phone_number?: string | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+}
+
+export interface BachsUpdateCustomerRequest {
+  readonly email?: string;
+  readonly name?: string | null;
+  readonly phone_number?: string | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+}
+
+export interface BachsCustomerResponse {
+  readonly customer_id: string;
+  readonly email: string;
+  readonly name?: string | null;
+  readonly phone_number?: string | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface BachsCustomerListItemResponse {
+  readonly customer_id: string;
+  readonly email: string;
+  readonly name?: string | null;
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+  readonly created_at: string;
+}
+
+export type BachsCustomerListResponse = BachsListResponse<BachsCustomerListItemResponse>;
+
+export interface BachsPortalSessionResponse {
+  readonly id: string;
+  readonly url: string;
+}
+
+// ---------------------------------------------------------------------------
 // Webhooks and errors
 // ---------------------------------------------------------------------------
 

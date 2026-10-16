@@ -6,7 +6,8 @@ import { TEC_PAYMENT_CLIENT } from "./constants.js";
  * Injectable NestJS service wrapping the `@TheEngineersCanvas/payment` client.
  *
  * Delegates every sub-service (`payments`, `refunds`, `webhooks`,
- * `events`, `health`) directly to the underlying {@link PaymentClient}.
+ * `transfers`, `products`, `subscriptions`, `customers`, `events`,
+ * `health`) directly to the underlying {@link PaymentClient}.
  * {@link https://www.npmjs.com/package/@TheEngineersCanvas/payment Result} objects
  * are returned as-is — the consuming application decides how to handle
  * success and failure cases.
@@ -49,6 +50,23 @@ export class PaymentService {
 
   get webhooks(): PaymentClient["webhooks"] {
     return this.client.webhooks;
+  }
+
+  get transfers(): PaymentClient["transfers"] {
+    return this.client.transfers;
+  }
+
+  /** Catalog and billing. Returns `UnsupportedProviderError` per call when the provider lacks the capability. */
+  get products(): PaymentClient["products"] {
+    return this.client.products;
+  }
+
+  get subscriptions(): PaymentClient["subscriptions"] {
+    return this.client.subscriptions;
+  }
+
+  get customers(): PaymentClient["customers"] {
+    return this.client.customers;
   }
 
   get events(): PaymentClient["events"] {

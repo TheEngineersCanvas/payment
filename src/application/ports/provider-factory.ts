@@ -1,5 +1,6 @@
 import type { Provider } from "../../domain/provider/provider.js";
 import type { PaymentProvider } from "./payment-provider.js";
+import type { SubscriptionProvider } from "./subscription-provider.js";
 import type { HttpClient } from "./http-client.js";
 import type { Logger } from "./logger.js";
 import type { Clock } from "./clock.js";
@@ -26,7 +27,14 @@ export interface ProviderDeps {
   readonly webhookVerifier: WebhookVerifier;
 }
 
+/**
+ * What a provider factory returns. Every provider implements the payment
+ * port; providers that also support recurring billing implement the
+ * subscription port. Narrow with `isSubscriptionProvider`.
+ */
+export type ProviderInstance = PaymentProvider & Partial<SubscriptionProvider>;
+
 export interface ProviderFactory {
-  create(id: Provider, config: ProviderConfig, deps: ProviderDeps): PaymentProvider;
+  create(id: Provider, config: ProviderConfig, deps: ProviderDeps): ProviderInstance;
   supported(): ReadonlyArray<Provider>;
 }

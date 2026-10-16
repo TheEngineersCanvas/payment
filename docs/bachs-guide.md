@@ -183,7 +183,103 @@ the same concept as Paystack's transfers. `listBankCodes({ currency })` and
 `resolveAccount({ accountNumber, bankCode, currency })` are supported. A new destination starts
 in `pending_review` and is only payable once approved in the Bachs dashboard.
 
-## 7. Known limitations
+## 7. Subscriptions, products, and customers
+
+### Define the catalog
+
+```ts
+const product = await client.products.create({
+  name: "Pro Plan",
+  description: "Monthly access to all Pro features.",
+  price: { priceType: "fixed", currency: "USD", amount: Money({ amount: 2900, currency: "USD" }) },
+  billingCycle: RecurringCadence({ interval: "month", frequency: 1 }),
+  trialPeriod: RecurringCadence({ interval: "day", frequency: 14 }), // optional free period
+});
+```
+
+- `billingCycle` makes the product recurring and is **immutable**: change the cadence by creating
+  a new product, not by updating the old one.
+- Pay-what-you-want: `priceType: "custom"` with `presetAmount`, `minimumAmount`,
+  `maximumAmount`.
+- Local pricing: `currencyOptions: [{ currency: "NGN", amount: Money({ amount: 4500000, currency: "NGN" }) }]`.
+  Bachs only charges an option when adaptive pricing is enabled on your account.
+- Products page by cursor — pass `page.nextCursor` back as `cursor`. Archived products stop
+  selling but keep billing existing subscriptions.
+
+### Start the subscription with a catalog checkout
+
+A recurring checkout needs a catalog cart; ad-hoc pricing can only sell one-off amounts. Pass
+`products` (and a customer — Bachs requires one for a recurring checkout):
+
+```ts
+const checkout = await client.payments.initialize({
+  amount: Money({ amount: 2900, currency: "USD" }), // ignored on the cart path
+  reference: PaymentReference(`sub_${user.id}_${Date.now()}`),
+  customer: { kind: "existing", providerCustomerId: customerId },
+  products: [{ productId: product.value.id }],
+  callbackUrl: `${process.env.APP_URL}/billing/success`,
+});
+```
+
+Completion arrives as `collection.succeeded` plus `customer.subscription.created` and
+`invoice.paid`. Fulfil on the webhook.
+
+### Manage subscriptions
+
+```ts
+import { isSubscriptionActive } from "@TheEngineersCanvas/payment";
+
+const listed = await client.subscriptions.list({ customerId, status: "active" });
+if (listed.ok) {
+  const subscription = listed.value.items[0];
+  if (subscription && isSubscriptionActive(subscription.status)) {
+    // grant access; subscription.status is trialing | active | pastDue | unpaid | canceled | paused
+  }
+}
+
+// Change plan. Proration defaults to invoice_now; next_cycle and none are also valid.
+await client.subscriptions.update(subscriptionId, {
+  productId: premiumProductId,
+  prorationBehavior: "invoice_now",
+});
+
+// Move a trial: a future date extends it, a past or current date ends it and bills now.
+await client.subscriptions.update(subscriptionId, { trialEnd: new Date("2026-11-01T00:00:00Z") });
+
+// Cancel at the period end (immediate cancellation is the default when omitted).
+await client.subscriptions.cancel(subscriptionId, { atPeriodEnd: true, reason: "too expensive" });
+```
+
+`update()` takes **exactly one** intent per call — `productId`, `trialEnd`, `paymentMethodId`, or
+`metadata`. Combining them throws `ValidationError`, because Bachs rejects combined intents.
+Successful updates and cancellations emit `subscription.updated` / `subscription.canceled` on
+`client.events`.
+
+There is no create-subscription call by design: subscriptions start at checkout.
+
+### The customer portal
+
+```ts
+const session = await client.customers.createPortalSession(customerId);
+if (session.ok) redirect(session.value.url);
+```
+
+The URL opens Bachs' hosted portal (subscriptions, invoices, cards, profile — governed by your
+portal settings). It is a short-lived **credential**: mint one per request, never log it, never
+cache it. A customer whose renewal failed can also update their card there.
+
+### Billing customers
+
+```ts
+const customer = await client.customers.create({ email: user.email, name: user.name });
+await client.customers.update(customer.value.id, { name: "Ada L" });
+const found = await client.customers.list({ search: "ada" });
+```
+
+Creating the customer up front lets you pass `{ kind: "existing", providerCustomerId }` to
+checkouts and hand them a portal session immediately.
+
+## 8. Known limitations
 
 | Limitation | Why |
 |---|---|
@@ -192,9 +288,11 @@ in `pending_review` and is only payable once approved in the Bachs dashboard.
 | Crypto rails (`USDT_TRC20`, …) unsupported | Not ISO 4217; the SDK `Currency` type only carries 3-letter codes |
 | Partial refunds use the charge currency | Bachs' settlement currency is not exposed on the payment detail endpoint |
 | `success_url` must be public | Bachs refuses localhost/private addresses, sandbox included |
-| Subscriptions not yet in the client API | Arrives in v0.1.0-RC11; create recurring checkouts and react to `subscription.*`/`invoice.*` events meanwhile |
+| Product cadence is immutable | Bachs rule — create a new product to change the interval |
+| Portal session lifetime is not published | Treat it as very short: mint a fresh session per request |
+| Paystack cannot sell catalog checkouts | Product-based checkouts return `UnsupportedProviderError` there |
 
-## 8. Testing
+## 9. Testing
 
 - **Unit/contract:** `bun run test` — the Bachs adapter runs the shared provider contract
   against fixtures in `tests/fixtures/bachs-*.json`.

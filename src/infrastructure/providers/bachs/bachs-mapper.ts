@@ -1,6 +1,5 @@
 import { Money } from "../../../domain/money/money.js";
 import type { Currency } from "../../../domain/money/currency.js";
-import type { Metadata } from "../../../domain/metadata/metadata.js";
 import type { Payment } from "../../../domain/payment/payment.js";
 import type { PaymentChannel } from "../../../domain/payment/payment-channel.js";
 import type { PaymentRequest } from "../../../domain/payment/payment-request.js";
@@ -30,44 +29,9 @@ import type {
   BachsWebhookEnvelope,
 } from "./bachs-types.js";
 import { fromBachsAmount } from "./bachs-money.js";
+import { emptyMetadata, mapBachsMetadata, toBachsDate } from "./bachs-primitives.js";
 
 const BACHS: Provider = Provider("bachs");
-
-/**
- * Bachs timestamps are ISO 8601 UTC and may carry microsecond precision
- * (`2026-02-22T16:20:00.123456+00:00`). `Date` ignores the surplus digits,
- * but an unparseable value must never crash a mapping.
- */
-function toDate(value: string | null | undefined): Date | undefined {
-  if (!value) return undefined;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
-}
-
-function emptyMetadata(): Metadata {
-  return Object.freeze({}) as Metadata;
-}
-
-/**
- * Bachs metadata is untyped. The domain only carries primitives, so nested
- * values are dropped rather than stringified — silently lossy either way,
- * but this keeps the domain type honest and the payload small.
- */
-function mapMetadata(raw: unknown): Metadata {
-  if (!raw || typeof raw !== "object") return emptyMetadata();
-  const mapped: Record<string, string | number | boolean | null> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (
-      value === null ||
-      typeof value === "string" ||
-      typeof value === "number" ||
-      typeof value === "boolean"
-    ) {
-      mapped[key] = value;
-    }
-  }
-  return Object.freeze(mapped);
-}
 
 /**
  * Bachs payment status to the domain state machine.
@@ -171,9 +135,9 @@ function mapPaymentCustomer(customer: BachsPaymentCustomer | null | undefined): 
 export function mapBachsPaymentResponse(payment: BachsPaymentResponse): Payment {
   const currency = payment.currency as Currency;
   const amount = fromBachsAmount(payment.amount, currency);
-  const createdAt = toDate(payment.created_at) ?? new Date();
-  const updatedAt = toDate(payment.updated_at) ?? createdAt;
-  const completedAt = toDate(payment.completed_at);
+  const createdAt = toBachsDate(payment.created_at) ?? new Date();
+  const updatedAt = toBachsDate(payment.updated_at) ?? createdAt;
+  const completedAt = toBachsDate(payment.completed_at);
   const status = mapBachsPaymentStatus(payment.status, {
     message: payment.message,
     updatedAt,
@@ -191,7 +155,7 @@ export function mapBachsPaymentResponse(payment: BachsPaymentResponse): Payment 
     customer: mapPaymentCustomer(payment.customer),
     channel: mapBachsChannel(payment.payment_method),
     attempts: Object.freeze([]),
-    metadata: mapMetadata(payment.meta),
+    metadata: mapBachsMetadata(payment.meta),
     createdAt,
     updatedAt,
     paidAt: status.kind === "success" ? status.paidAt : undefined,
@@ -210,7 +174,7 @@ export function mapBachsCheckoutSessionCreated(
   request: PaymentRequest,
   now: Date,
 ): Payment {
-  const createdAt = toDate(response.created_at) ?? now;
+  const createdAt = toBachsDate(response.created_at) ?? now;
 
   return {
     id: response.checkout_id,
@@ -247,9 +211,9 @@ export function mapBachsCheckoutSession(session: BachsCheckoutSessionResponse): 
 
   const currency = session.currency as Currency;
   const amount = fromBachsAmount(session.amount, currency);
-  const createdAt = toDate(session.created_at) ?? new Date();
-  const updatedAt = toDate(session.updated_at) ?? createdAt;
-  const completedAt = toDate(session.completed_at);
+  const createdAt = toBachsDate(session.created_at) ?? new Date();
+  const updatedAt = toBachsDate(session.updated_at) ?? createdAt;
+  const completedAt = toBachsDate(session.completed_at);
   const paymentFailed = session.payment_status === "failed";
   const status: PaymentStatus = paymentFailed
     ? { kind: "failed", reason: "checkout_failed", failedAt: completedAt ?? updatedAt }
@@ -275,7 +239,7 @@ export function mapBachsCheckoutSession(session: BachsCheckoutSessionResponse): 
     },
     channel: mapBachsChannel(session.payment_method),
     attempts: Object.freeze([]),
-    metadata: mapMetadata(session.metadata),
+    metadata: mapBachsMetadata(session.metadata),
     createdAt,
     updatedAt,
     paidAt: status.kind === "success" ? status.paidAt : undefined,
@@ -287,8 +251,8 @@ export function mapBachsCheckoutSession(session: BachsCheckoutSessionResponse): 
 export function mapBachsPaymentListItem(item: BachsPaymentListItemResponse): Payment {
   const currency = item.currency as Currency;
   const amount = fromBachsAmount(item.amount, currency);
-  const completedAt = toDate(item.completed_at);
-  const createdAt = toDate(item.transaction_date) ?? completedAt ?? new Date();
+  const completedAt = toBachsDate(item.completed_at);
+  const createdAt = toBachsDate(item.transaction_date) ?? completedAt ?? new Date();
   const updatedAt = completedAt ?? createdAt;
   const id = item.id ?? item.reference ?? "unknown";
   const status = mapBachsPaymentStatus(item.status, { updatedAt, completedAt });
@@ -306,7 +270,7 @@ export function mapBachsPaymentListItem(item: BachsPaymentListItemResponse): Pay
       name: item.customer_name,
     },
     attempts: Object.freeze([]),
-    metadata: mapMetadata(item.meta),
+    metadata: mapBachsMetadata(item.meta),
     createdAt,
     updatedAt,
     paidAt: status.kind === "success" ? status.paidAt : undefined,
@@ -336,8 +300,8 @@ export function mapBachsRefundResponse(refund: BachsRefundResponse, currency: Cu
     status: mapBachsRefundStatus(refund.status),
     reason: refund.reason ?? "",
     reference: refund.reference,
-    createdAt: toDate(refund.created_at) ?? new Date(),
-    completedAt: toDate(refund.completed_at),
+    createdAt: toBachsDate(refund.created_at) ?? new Date(),
+    completedAt: toBachsDate(refund.completed_at),
   };
 }
 
@@ -366,8 +330,8 @@ export function mapBachsPayoutResponse(
 ): Transfer {
   const currency = payout.currency as Currency;
   const amount = fromBachsAmount(payout.amount, currency);
-  const createdAt = toDate(payout.created_at) ?? new Date();
-  const completedAt = toDate(payout.completed_at);
+  const createdAt = toBachsDate(payout.created_at) ?? new Date();
+  const completedAt = toBachsDate(payout.completed_at);
   const status = mapBachsPayoutStatus(payout.status, payout.failure_reason, completedAt, createdAt);
 
   return {
@@ -447,7 +411,7 @@ export function mapBachsDestinationResponse(
     accountNumber: destination.account_number ?? input.accountNumber,
     bankCode: destination.bank_code ?? input.bankCode,
     currency: input.currency,
-    createdAt: toDate(destination.created_at) ?? new Date(),
+    createdAt: toBachsDate(destination.created_at) ?? new Date(),
     metadata: input.metadata ? Object.freeze({ ...input.metadata }) : emptyMetadata(),
   };
 }
@@ -531,7 +495,7 @@ export function mapBachsWebhookEvent(envelope: BachsWebhookEnvelope, receivedAt:
     provider: BACHS,
     type: normalizeBachsWebhookType(envelope.type),
     originalType: envelope.type,
-    createdAt: toDate(envelope.created_at) ?? receivedAt,
+    createdAt: toBachsDate(envelope.created_at) ?? receivedAt,
     receivedAt,
     payload: envelope.data ?? {},
     raw: envelope as unknown as Readonly<Record<string, unknown>>,

@@ -16,6 +16,7 @@ import type { IdGenerator } from "../../../application/ports/id-generator.js";
 import type { WebhookVerifier } from "../../../application/ports/webhook-verifier.js";
 import { ok, err, type Result } from "../../../shared/result/result.js";
 import { ProviderError } from "../../../errors/provider-error.js";
+import { UnsupportedProviderError } from "../../../errors/unsupported-provider-error.js";
 import type { PaymentError } from "../../../errors/payment-error.js";
 import type { WebhookValidationError } from "../../../errors/webhook-validation-error.js";
 import type { ProviderConfig } from "../../../application/ports/provider-factory.js";
@@ -105,6 +106,15 @@ export class PaystackAdapter implements PaymentProvider {
   }
 
   async initialize(req: PaymentRequest): Promise<Result<Payment, PaymentError>> {
+    if (req.products && req.products.length > 0) {
+      return err(
+        new UnsupportedProviderError(
+          "Paystack does not support catalog checkouts; product-based checkouts need a provider with the subscription capability (Bachs)",
+          { provider: this.id },
+        ),
+      );
+    }
+
     const payload: PaystackInitializeRequest = {
       amount: req.amount.amount,
       email: getEmail(req.customer),

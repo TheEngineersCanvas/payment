@@ -197,7 +197,7 @@ PaymentModule.forRoot(config, { webhookPath: "hooks/paystack" });
 | Provider | Status |
 |----------|--------|
 | Paystack | Live — payments, webhooks, refunds, transfers |
-| Bachs | Live — payments (hosted checkout), webhooks, refunds, payouts |
+| Bachs | Live — payments (hosted checkout, one-off and catalog), webhooks, refunds, payouts, products, subscriptions, customers, portal sessions |
 
 ## Documentation
 

@@ -10,6 +10,20 @@ import type {
   RefundResult,
   ResolveAccountResult,
 } from "../../../application/ports/payment-provider.js";
+import type {
+  CancelSubscriptionInput,
+  CreateCustomerInput,
+  CreateProductInput,
+  CustomerListQuery,
+  ProductListQuery,
+  SubscriptionListQuery,
+  SubscriptionProvider,
+  UpdateCustomerInput,
+  UpdateProductInput,
+  UpdateSubscriptionInput,
+} from "../../../application/ports/subscription-provider.js";
+import { createBachsConnection, type BachsConnection } from "./bachs-connection.js";
+import { BachsSubscriptionClient } from "./bachs-subscription-client.js";
 import type { ProviderConfig, ProviderDeps } from "../../../application/ports/provider-factory.js";
 import type { HttpClient } from "../../../application/ports/http-client.js";
 import type { Logger } from "../../../application/ports/logger.js";
@@ -62,9 +76,6 @@ import type {
   BachsResolveBankAccountResponse,
 } from "./bachs-types.js";
 
-const BACHS_LIVE_BASE_URL = "https://api.bachs.io";
-const BACHS_SANDBOX_BASE_URL = "https://sandbox-api.bachs.io";
-const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_PAGE_SIZE = 50;
 
 /**
@@ -128,7 +139,7 @@ const MOMO_CORRIDORS: Readonly<Record<string, string>> = {
   ZMW: "MOMO_ZMW",
 };
 
-export class BachsAdapter implements PaymentProvider {
+export class BachsAdapter implements PaymentProvider, SubscriptionProvider {
   readonly id: Provider;
   readonly capabilities: ProviderCapabilities;
 
@@ -136,13 +147,12 @@ export class BachsAdapter implements PaymentProvider {
   private readonly logger: Logger;
   private readonly clock: Clock;
   private readonly idGenerator: IdGenerator;
-  private readonly secretKey: string;
-  private readonly webhookSecret: string;
-  private readonly webhookToleranceSeconds: number | undefined;
-  private readonly baseUrl: string;
-  private readonly timeoutMs: number;
+  private readonly connection: BachsConnection;
+  private readonly billing: BachsSubscriptionClient;
 
   constructor(config: ProviderConfig, deps: ProviderDeps) {
+    const connection = createBachsConnection(config);
+
     this.id = "bachs" as Provider;
     this.capabilities = BACHS_CAPABILITIES;
 
@@ -150,21 +160,18 @@ export class BachsAdapter implements PaymentProvider {
     this.logger = deps.logger;
     this.clock = deps.clock;
     this.idGenerator = deps.idGenerator;
-    this.secretKey = config.secretKey;
-    this.webhookSecret = config.webhookSecret ?? "";
-    this.webhookToleranceSeconds = readTolerance(config.options);
-    this.baseUrl = resolveBaseUrl(config);
-    this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.connection = connection;
+    this.billing = new BachsSubscriptionClient(connection, deps);
 
     this.logger.debug("bachs adapter configured", {
       provider: this.id,
-      environment: this.baseUrl === BACHS_SANDBOX_BASE_URL ? "sandbox" : "live",
+      environment: connection.environment,
     });
   }
 
   async initialize(req: PaymentRequest): Promise<Result<Payment, PaymentError>> {
     const correlationId = req.correlationId ?? this.idGenerator.generate();
-    const body = this.buildCheckoutSessionRequest(req);
+    const body = buildCheckoutSessionRequest(req, this.clock.now());
 
     if (req.channels && !("payment_method_types" in body)) {
       this.logger.warn("bachs cannot restrict to the requested channels; offering all corridors", {
@@ -185,10 +192,10 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "POST",
-      url: `${this.baseUrl}/v1/checkout-sessions`,
+      url: `${this.connection.baseUrl}/v1/checkout-sessions`,
       headers: this.authHeaders(),
       body: JSON.stringify(body),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
       idempotencyKey: req.idempotencyKey,
     });
@@ -242,9 +249,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/checkout-sessions/${encodeURIComponent(value)}`,
+      url: `${this.connection.baseUrl}/v1/checkout-sessions/${encodeURIComponent(value)}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -269,9 +276,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/payments/${encodeURIComponent(id)}`,
+      url: `${this.connection.baseUrl}/v1/payments/${encodeURIComponent(id)}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -312,9 +319,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/payments?${params.toString()}`,
+      url: `${this.connection.baseUrl}/v1/payments?${params.toString()}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -345,9 +352,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const chargeResult = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/payments/${encodeURIComponent(input.paymentId)}`,
+      url: `${this.connection.baseUrl}/v1/payments/${encodeURIComponent(input.paymentId)}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -376,10 +383,10 @@ export class BachsAdapter implements PaymentProvider {
 
       const result = await this.httpClient.send({
         method: "POST",
-        url: `${this.baseUrl}/v1/refunds`,
+        url: `${this.connection.baseUrl}/v1/refunds`,
         headers: this.authHeaders(),
         body: JSON.stringify(body),
-        timeoutMs: this.timeoutMs,
+        timeoutMs: this.connection.timeoutMs,
         correlationId,
         idempotencyKey: input.idempotencyKey,
       });
@@ -404,9 +411,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/refunds/${encodeURIComponent(refundId)}`,
+      url: `${this.connection.baseUrl}/v1/refunds/${encodeURIComponent(refundId)}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -416,9 +423,9 @@ export class BachsAdapter implements PaymentProvider {
       const refund = JSON.parse(result.value.body) as BachsRefundResponse;
       const chargeResult = await this.httpClient.send({
         method: "GET",
-        url: `${this.baseUrl}/v1/payments/${encodeURIComponent(refund.charge_id)}`,
+        url: `${this.connection.baseUrl}/v1/payments/${encodeURIComponent(refund.charge_id)}`,
         headers: this.authHeaders(),
-        timeoutMs: this.timeoutMs,
+        timeoutMs: this.connection.timeoutMs,
         correlationId,
       });
 
@@ -438,9 +445,76 @@ export class BachsAdapter implements PaymentProvider {
     return parseBachsWebhook(
       headers,
       rawBody,
-      { webhookSecret: this.webhookSecret, toleranceSeconds: this.webhookToleranceSeconds },
+      {
+        webhookSecret: this.connection.webhookSecret,
+        toleranceSeconds: this.connection.webhookToleranceSeconds,
+      },
       this.clock,
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // SubscriptionProvider — delegated to the billing client
+  // -------------------------------------------------------------------------
+
+  listProducts(query: ProductListQuery = {}) {
+    return this.billing.listProducts(query);
+  }
+
+  fetchProduct(id: string) {
+    return this.billing.fetchProduct(id);
+  }
+
+  createProduct(input: CreateProductInput) {
+    return this.billing.createProduct(input);
+  }
+
+  updateProduct(id: string, input: UpdateProductInput) {
+    return this.billing.updateProduct(id, input);
+  }
+
+  archiveProduct(id: string) {
+    return this.billing.archiveProduct(id);
+  }
+
+  unarchiveProduct(id: string) {
+    return this.billing.unarchiveProduct(id);
+  }
+
+  listSubscriptions(query: SubscriptionListQuery = {}) {
+    return this.billing.listSubscriptions(query);
+  }
+
+  fetchSubscription(id: string) {
+    return this.billing.fetchSubscription(id);
+  }
+
+  updateSubscription(id: string, input: UpdateSubscriptionInput) {
+    return this.billing.updateSubscription(id, input);
+  }
+
+  cancelSubscription(id: string, input: CancelSubscriptionInput = {}) {
+    return this.billing.cancelSubscription(id, input);
+  }
+
+  listCustomers(query: CustomerListQuery = {}) {
+    return this.billing.listCustomers(query);
+  }
+
+  fetchCustomer(id: string) {
+    return this.billing.fetchCustomer(id);
+  }
+
+  createCustomer(input: CreateCustomerInput) {
+    return this.billing.createCustomer(input);
+  }
+
+  updateCustomer(id: string, input: UpdateCustomerInput) {
+    return this.billing.updateCustomer(id, input);
+  }
+
+  createPortalSession(customerId: string) {
+    return this.billing.createPortalSession(customerId);
   }
 
   async health(): Promise<HealthStatus> {
@@ -448,7 +522,7 @@ export class BachsAdapter implements PaymentProvider {
     try {
       const result = await this.httpClient.send({
         method: "GET",
-        url: `${this.baseUrl}/v1/payments?limit=1`,
+        url: `${this.connection.baseUrl}/v1/payments?limit=1`,
         headers: this.authHeaders(),
         timeoutMs: 5_000,
       });
@@ -479,9 +553,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/reference/banks${query}`,
+      url: `${this.connection.baseUrl}/v1/reference/banks${query}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -511,10 +585,10 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "POST",
-      url: `${this.baseUrl}/v1/misc/bank-accounts/resolve`,
+      url: `${this.connection.baseUrl}/v1/misc/bank-accounts/resolve`,
       headers: this.authHeaders(),
       body: JSON.stringify(body),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -558,10 +632,10 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "POST",
-      url: `${this.baseUrl}/v1/payouts/destinations`,
+      url: `${this.connection.baseUrl}/v1/payouts/destinations`,
       headers: this.authHeaders(),
       body: JSON.stringify(body),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -598,10 +672,10 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "POST",
-      url: `${this.baseUrl}/v1/payouts`,
+      url: `${this.connection.baseUrl}/v1/payouts`,
       headers: this.authHeaders(),
       body: JSON.stringify(body),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
       idempotencyKey: input.idempotencyKey,
     });
@@ -627,9 +701,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/payouts/${encodeURIComponent(id)}`,
+      url: `${this.connection.baseUrl}/v1/payouts/${encodeURIComponent(id)}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -660,9 +734,9 @@ export class BachsAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/v1/payouts?${params.toString()}`,
+      url: `${this.connection.baseUrl}/v1/payouts?${params.toString()}`,
       headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
+      timeoutMs: this.connection.timeoutMs,
       correlationId,
     });
 
@@ -676,29 +750,9 @@ export class BachsAdapter implements PaymentProvider {
     }
   }
 
-  private buildCheckoutSessionRequest(req: PaymentRequest): BachsCreateCheckoutSessionRequest {
-    const paymentMethodTypes = req.channels
-      ? mapChannelsToCorridors(req.channels, req.amount.currency)
-      : undefined;
-
-    return {
-      pricing: {
-        currency: req.amount.currency,
-        amount: toBachsAmount(req.amount),
-        price_type: "fixed",
-      },
-      reference: req.reference,
-      success_url: req.callbackUrl,
-      customer: mapCustomerRequest(req.customer),
-      metadata: req.metadata ? { ...req.metadata } : undefined,
-      expires_in_minutes: expiresInMinutes(req.expiresAt, this.clock.now()),
-      payment_method_types: paymentMethodTypes,
-    };
-  }
-
   private authHeaders(): Record<string, string> {
     return {
-      Authorization: `Bearer ${this.secretKey}`,
+      Authorization: `Bearer ${this.connection.secretKey}`,
     };
   }
 
@@ -714,21 +768,42 @@ export class BachsAdapter implements PaymentProvider {
   }
 }
 
-function readTolerance(options: ProviderConfig["options"]): number | undefined {
-  const value = options?.["webhookToleranceSeconds"];
-  return typeof value === "number" ? value : undefined;
-}
-
 /**
- * `sk_sandbox_` keys only work against the sandbox host and `sk_live_` keys
- * only against production, so the host is derived from the key unless an
- * explicit base URL is configured.
+ * Builds the checkout session body. Bachs accepts exactly one of
+ * `product_cart` and `pricing`: a cart is required to start a subscription,
+ * because a recurring checkout needs a recurring catalog product.
  */
-function resolveBaseUrl(config: ProviderConfig): string {
-  if (config.baseUrl) return config.baseUrl;
-  return config.secretKey.startsWith("sk_sandbox_")
-    ? BACHS_SANDBOX_BASE_URL
-    : BACHS_LIVE_BASE_URL;
+function buildCheckoutSessionRequest(
+  req: PaymentRequest,
+  now: Date,
+): BachsCreateCheckoutSessionRequest {
+  const productCart = req.products?.length
+    ? req.products.map((item) => ({
+        product_id: item.productId,
+        quantity: item.quantity,
+        amount: item.amount ? toBachsAmount(item.amount) : undefined,
+      }))
+    : undefined;
+
+  return {
+    ...(productCart
+      ? { product_cart: productCart }
+      : {
+          pricing: {
+            currency: req.amount.currency,
+            amount: toBachsAmount(req.amount),
+            price_type: "fixed" as const,
+          },
+        }),
+    reference: req.reference,
+    success_url: req.callbackUrl,
+    customer: mapCustomerRequest(req.customer),
+    metadata: req.metadata ? { ...req.metadata } : undefined,
+    expires_in_minutes: expiresInMinutes(req.expiresAt, now),
+    payment_method_types: req.channels
+      ? mapChannelsToCorridors(req.channels, req.amount.currency)
+      : undefined,
+  };
 }
 
 function mapCustomerRequest(

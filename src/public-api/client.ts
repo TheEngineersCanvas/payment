@@ -7,6 +7,10 @@ import { PaymentService } from "../application/services/payment-service.js";
 import { RefundService } from "../application/services/refund-service.js";
 import { WebhookService } from "../application/services/webhook-service.js";
 import { TransferService } from "../application/services/transfer-service.js";
+import { ProductService } from "../application/services/product-service.js";
+import { SubscriptionService } from "../application/services/subscription-service.js";
+import { CustomerService } from "../application/services/customer-service.js";
+import { isSubscriptionProvider } from "../application/ports/subscription-provider.js";
 import { ProviderRegistry } from "../application/services/provider-registry.js";
 import { EventSubscriptionView } from "../application/services/event-subscription-view.js";
 import { createProviderFactory } from "../infrastructure/providers/provider-factory.js";
@@ -119,6 +123,27 @@ export function createPaymentClient(config: PaymentClientConfig): PaymentClient 
   };
   const transfers = new TransferService(defaultProvider, transferDeps.eventBus, transferDeps.logger, transferDeps.clock, transferDeps.idGenerator);
 
+  // Catalog and billing exist on providers that implement the subscription
+  // capability; the facades report an UnsupportedProviderError otherwise.
+  const subscriptionProvider = isSubscriptionProvider(defaultProvider) ? defaultProvider : undefined;
+  const catalogDeps = {
+    providerId: defaultProviderId,
+    subscriptionProvider,
+    logger: logger.child({ component: "product-service" }),
+  };
+  const products = new ProductService(catalogDeps);
+  const subscriptions = new SubscriptionService({
+    ...catalogDeps,
+    logger: logger.child({ component: "subscription-service" }),
+    eventBus,
+    clock,
+    idGenerator,
+  });
+  const customers = new CustomerService({
+    ...catalogDeps,
+    logger: logger.child({ component: "customer-service" }),
+  });
+
   const events = new EventSubscriptionView(eventBus);
 
   return {
@@ -126,6 +151,9 @@ export function createPaymentClient(config: PaymentClientConfig): PaymentClient 
     refunds,
     webhooks,
     transfers,
+    products,
+    subscriptions,
+    customers,
     events,
     providers,
     async health(): Promise<ReadonlyArray<HealthStatus>> {

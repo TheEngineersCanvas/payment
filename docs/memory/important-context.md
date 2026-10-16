@@ -11,6 +11,7 @@
 3. **Dependency inversion.** `domain/` imports nothing outside itself. `application/` only imports `domain/` and shared types. `infrastructure/` implements `application/ports/`.
 4. **Result-over-throw.** Expected errors (provider rejection, network failure) return `Result<T, E>`. Only programmer errors (bad config, invariant broken) throw.
 5. **Branded primitives.** `Money`, `PaymentReference`, `Provider`, `MinorUnits` are all branded types constructed through validating factories. Raw `number` and `string` cannot enter the system at domain boundaries.
+6. **Capabilities are separate ports, not flags on one port.** Payments, transfers, and subscriptions are distinct ports. `ProviderInstance` is `PaymentProvider & Partial<SubscriptionProvider>`; the SDK detects support with `isSubscriptionProvider()` and facades return `UnsupportedProviderError` per call rather than throwing. A provider that only collects one-time payments stays valid.
 
 ## Business Rules
 
@@ -20,6 +21,7 @@
 4. **Provider wire formats are adapter concerns.** Bachs requires major-unit decimal strings (`"29.00"`) and explicitly forbids minor units; the domain still carries minor units and `src/infrastructure/providers/bachs/bachs-money.ts` is the only converter (string/BigInt arithmetic, never floats). Bachs zero-decimal currencies: XOF, XAF.
 5. **Provider id semantics differ and the adapter absorbs it.** Paystack `verify()` looks up by reference; Bachs has no reference lookup, so its `verify()` accepts a checkout id (`chk_`) or payment id (`ch_`/`pay_`/`chrg_`) and rejects app-owned references with a guidance error. Fulfilment is always webhook-driven.
 6. **Bachs payouts are the SDK's transfers.** Bachs `POST /v1/payouts` (to a payout destination `pd_...`) maps onto `client.transfers`; Bachs' own `/v1/transfers` endpoints are Connect platform↔account movements and are not used.
+7. **Subscriptions begin at checkout.** No provider has a create-subscription call; a subscription starts by completing a checkout for a recurring product. Bachs requires a catalog cart for that (`PaymentRequest.products`) — ad-hoc pricing can only sell one-off amounts — which is why the catalog-checkout path exists at all.
 
 ## Security Rules
 

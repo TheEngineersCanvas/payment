@@ -22,6 +22,7 @@ export {
   ProviderRateLimitError,
 } from "../errors/provider-error.js";
 export { ProviderUnavailableError } from "../errors/provider-unavailable-error.js";
+export { UnsupportedProviderError } from "../errors/unsupported-provider-error.js";
 export { NetworkError } from "../errors/network-error.js";
 export { TimeoutError } from "../errors/timeout-error.js";
 export { WebhookValidationError } from "../errors/webhook-validation-error.js";
@@ -53,10 +54,45 @@ export type {
 export type { Payment } from "../domain/payment/payment.js";
 export type { PaymentStatus, PaymentStatusKind } from "../domain/payment/payment-status.js";
 export { isFinalStatus, isTransitionAllowed } from "../domain/payment/payment-status.js";
-export type { PaymentRequest, CustomerReference } from "../domain/payment/payment-request.js";
+export type { PaymentRequest, PaymentRequestItem, CustomerReference } from "../domain/payment/payment-request.js";
 export type { PaymentChannel } from "../domain/payment/payment-channel.js";
 export type { PaymentAttempt } from "../domain/payment/payment-attempt.js";
 export type { Customer } from "../domain/customer/customer.js";
+export type { PortalSession } from "../domain/customer/portal-session.js";
+
+export type { Product, ProductStatus } from "../domain/product/product.js";
+export { isRecurring } from "../domain/product/product.js";
+export type { ProductPrice, PriceType, CurrencyPriceOption } from "../domain/product/product-price.js";
+export { RecurringCadence } from "../domain/product/recurring-cadence.js";
+export type { RecurringInterval } from "../domain/product/recurring-cadence.js";
+
+export type { Subscription } from "../domain/subscription/subscription.js";
+export type { SubscriptionStatus, SubscriptionStatusKind } from "../domain/subscription/subscription-status.js";
+export {
+  isFinalSubscriptionStatus,
+  isSubscriptionActive,
+  isSubscriptionDelinquent,
+} from "../domain/subscription/subscription-status.js";
+
+export type { ProductService } from "../application/services/product-service.js";
+export type { SubscriptionService } from "../application/services/subscription-service.js";
+export type { CustomerService } from "../application/services/customer-service.js";
+export type {
+  SubscriptionProvider,
+  CreateProductInput,
+  UpdateProductInput,
+  ProductListQuery,
+  ProductPriceInput,
+  CurrencyPriceInput,
+  SubscriptionListQuery,
+  UpdateSubscriptionInput,
+  CancelSubscriptionInput,
+  CreateCustomerInput,
+  UpdateCustomerInput,
+  CustomerListQuery,
+} from "../application/ports/subscription-provider.js";
+export { isSubscriptionProvider } from "../application/ports/subscription-provider.js";
+export type { ProviderInstance } from "../application/ports/provider-factory.js";
 
 export type { Refund } from "../domain/refund/refund.js";
 export type { RefundStatus, RefundStatusKind } from "../domain/refund/refund-status.js";
@@ -81,6 +117,8 @@ export type {
   TransferSucceeded,
   TransferFailed,
   TransferReversed,
+  SubscriptionUpdated,
+  SubscriptionCanceled,
 } from "../domain/events/payment-events.js";
 
 export type { WebhookInput } from "../application/services/webhook-service.js";

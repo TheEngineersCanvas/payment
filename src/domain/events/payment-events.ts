@@ -11,6 +11,8 @@ import type { TransferInitiated } from "./transfer-initiated.js";
 import type { TransferSucceeded } from "./transfer-succeeded.js";
 import type { TransferFailed } from "./transfer-failed.js";
 import type { TransferReversed } from "./transfer-reversed.js";
+import type { SubscriptionUpdated } from "./subscription-updated.js";
+import type { SubscriptionCanceled } from "./subscription-canceled.js";
 
 export type {
   PaymentInitialized,
@@ -26,6 +28,8 @@ export type {
   TransferSucceeded,
   TransferFailed,
   TransferReversed,
+  SubscriptionUpdated,
+  SubscriptionCanceled,
 };
 
 export type PaymentEvent =
@@ -42,6 +46,8 @@ export type PaymentEvent =
   | TransferSucceeded
   | TransferFailed
   | TransferReversed
+  | SubscriptionUpdated
+  | SubscriptionCanceled
   | { readonly type: string; readonly occurredAt: Date; readonly correlationId: string };
 
 export type PaymentEventType = PaymentEvent["type"];

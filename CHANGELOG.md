@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC11] — Unreleased
+
+### Added
+
+- **Recurring billing: subscription capability.** A new `SubscriptionProvider` port plus three provider-agnostic facades — `client.products`, `client.subscriptions`, `client.customers` — and the Bachs implementation. Providers that do not implement the port return **`UnsupportedProviderError`** (`code: "UNSUPPORTED"`, `httpStatus: 501`, never retryable) from every method instead of throwing, so capability checks are optional. `isSubscriptionProvider()` and the `ProviderInstance` type are exported for provider-aware code.
+  - **Products:** create, read, update, archive/unarchive. Fixed, free, and pay-what-you-want (`custom`) price types; per-currency `currencyOptions`; `billingCycle` (recurring) and `trialPeriod`. Cursor pagination via `Page.nextCursor`. Bachs treats a product's cadence as immutable, so `UpdateProductInput` deliberately has no `billingCycle`.
+  - **Subscriptions:** list (by customer/status), fetch, update, cancel. `update()` enforces Bachs' rule of exactly one intent per call (`productId`, `trialEnd`, `paymentMethodId`, `metadata`) and throws `ValidationError` on zero or multiple intents; plan changes carry `prorationBehavior` (`invoice_now` default, `next_cycle`, `none`). `cancel({ atPeriodEnd })` distinguishes a scheduled cancellation from an immediate one. Successful updates/cancellations emit `subscription.updated` / `subscription.canceled`.
+  - **Customers and portal:** create, read, update, list (with `search`), plus `createPortalSession()` returning a short-lived, pre-authenticated hosted-portal URL (never logged by the SDK).
+- **Catalog checkouts.** `PaymentRequest.products` (`PaymentRequestItem[]`: `productId`, `quantity`, optional buyer-chosen `amount`) makes a checkout from the catalog instead of a raw amount — the only way to start a subscription with Bachs. When `products` is present, `amount` is ignored and the provider receives a cart. Paystack rejects catalog checkouts with `UnsupportedProviderError` rather than silently ignoring the cart.
+- **Domain vocabulary:** `Product`, `ProductPrice`, `PriceType`, `CurrencyPriceOption`, `RecurringCadence` (validating factory), `ProductStatus`, `Subscription`, `SubscriptionStatus` (trialing/active/pastDue/unpaid/canceled/paused), `PortalSession`, plus `isRecurring`, `isSubscriptionActive`, `isSubscriptionDelinquent`, `isFinalSubscriptionStatus`, and the `SubscriptionUpdated` / `SubscriptionCanceled` domain events.
+- **New error:** `UnsupportedProviderError` with the `UNSUPPORTED` error code and `unsupported` category.
+- **NestJS adapter:** `PaymentService` (Nest) now exposes `transfers`, `products`, `subscriptions`, and `customers` alongside the existing getters.
+- **`PaymentStatus`-style safety rule:** an unrecognised subscription status maps to `paused`, never `active`, so new provider statuses cannot silently grant access.
+
+### Changed
+
+- `ProviderFactory.create()` now returns `ProviderInstance` (`PaymentProvider & Partial<SubscriptionProvider>`). Existing adapters are unaffected; `PaymentProvider` remains the required contract.
+
+### Notes
+
+- No breaking changes. 49 new tests (product/subscription/customer mapping, the Bachs billing contract, capability errors, catalog checkouts, subscription events).
+- The v2 preview no longer lists "subscriptions / recurring billing" or "customer management API" — both ship here.
+
 ## [0.1.0-RC10] — Unreleased
 
 ### Added

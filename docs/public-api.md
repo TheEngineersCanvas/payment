@@ -72,10 +72,74 @@ const client = createPaymentClient.fromEnv();
 | `payments` | `PaymentService` | Initialize, verify, fetch, list payments |
 | `refunds` | `RefundService` | Create and fetch refunds |
 | `transfers` | `TransferService` | List bank codes, resolve accounts, create recipients, initiate/fetch/list transfers |
+| `products` | `ProductService` | Catalog: create, read, update, archive products |
+| `subscriptions` | `SubscriptionService` | List, inspect, change, and cancel subscriptions |
+| `customers` | `CustomerService` | Billing customers and hosted portal sessions |
 | `webhooks` | `WebhookService` | Receive and verify webhooks |
 | `events` | `EventSubscription` | Subscribe to domain events |
 | `providers` | `ProviderRegistry` | Introspect configured providers |
 | `health()` | `Promise<HealthStatus[]>` | Health check all providers |
+
+`products`, `subscriptions`, and `customers` require a provider that implements the
+subscription capability (Bachs). On any other provider each call resolves to an
+`UnsupportedProviderError` (`code: "UNSUPPORTED"`, `category: "unsupported"`) rather than
+throwing, so capability checks are not required. Use `isSubscriptionProvider()` when
+building your own provider-aware logic.
+
+## ProductService
+
+```ts
+interface ProductService {
+  list(query?: ProductListQuery): Promise<Result<Page<Product>, PaymentError>>;
+  fetch(id: string): Promise<Result<Product, PaymentError>>;
+  create(input: CreateProductInput): Promise<Result<Product, PaymentError>>;
+  update(id: string, input: UpdateProductInput): Promise<Result<Product, PaymentError>>;
+  archive(id: string): Promise<Result<Product, PaymentError>>;
+  unarchive(id: string): Promise<Result<Product, PaymentError>>;
+}
+```
+
+`CreateProductInput.billingCycle` makes a product recurring and is **immutable** afterwards
+(Bachs rejects a changed cadence) — create a new product to change how often it bills.
+`UpdateProductInput` therefore has no `billingCycle`. Products page by cursor: pass
+`Page.nextCursor` as `query.cursor`. Archived products stop selling but keep billing
+existing subscriptions.
+
+## SubscriptionService
+
+```ts
+interface SubscriptionService {
+  list(query?: SubscriptionListQuery): Promise<Result<Page<Subscription>, PaymentError>>;
+  fetch(id: string): Promise<Result<Subscription, PaymentError>>;
+  update(id: string, input: UpdateSubscriptionInput): Promise<Result<Subscription, PaymentError>>;
+  cancel(id: string, input?: CancelSubscriptionInput): Promise<Result<Subscription, PaymentError>>;
+}
+```
+
+There is no create call: a subscription begins when a customer completes a checkout for a
+recurring product, and completion arrives as `subscription.created`. `update()` accepts
+**exactly one** intent per call (`productId`, `trialEnd`, `paymentMethodId`, or `metadata`);
+combining them throws `ValidationError` because the provider rejects combined intents.
+`prorationBehavior` (`invoice_now` — the default — `next_cycle`, or `none`) accompanies a plan
+change. `cancel({ atPeriodEnd: true })` keeps access until the period ends; the default is
+immediate. Successful `update`/`cancel` calls emit `subscription.updated` /
+`subscription.canceled` on the event bus.
+
+## CustomerService
+
+```ts
+interface CustomerService {
+  list(query?: CustomerListQuery): Promise<Result<Page<Customer>, PaymentError>>;
+  fetch(id: string): Promise<Result<Customer, PaymentError>>;
+  create(input: CreateCustomerInput): Promise<Result<Customer, PaymentError>>;
+  update(id: string, input: UpdateCustomerInput): Promise<Result<Customer, PaymentError>>;
+  createPortalSession(customerId: string): Promise<Result<PortalSession, PaymentError>>;
+}
+```
+
+`createPortalSession()` returns a short-lived, pre-authenticated URL for the provider's hosted
+customer portal (subscriptions, invoices, cards, profile). The URL is a **credential**: mint one
+per request, never log it, never cache it.
 
 ## PaymentService
 
@@ -347,6 +411,8 @@ interface PaymentRequest {
   readonly amount: Money;
   readonly customer: CustomerReference;
   readonly reference: PaymentReference;
+  /** Catalog cart. Required to start a subscription on Bachs; `amount` is then ignored. */
+  readonly products?: ReadonlyArray<PaymentRequestItem>;
   readonly callbackUrl?: string;
   readonly channels?: ReadonlyArray<PaymentChannel>;
   readonly metadata?: Metadata;
@@ -355,10 +421,22 @@ interface PaymentRequest {
   readonly correlationId?: string;
 }
 
+interface PaymentRequestItem {
+  readonly productId: string;
+  readonly quantity?: number;
+  readonly amount?: Money; // buyer-chosen amount for a custom (pay-what-you-want) price
+}
+
 type CustomerReference =
   | { kind: "new"; email: string; phone?: string; name?: string }
   | { kind: "existing"; providerCustomerId: string };
 ```
+
+Supplying `products` creates the checkout from your catalog instead of a raw amount. Bachs
+requires this to start a **subscription** (a recurring checkout needs a recurring catalog
+product); a cart and a raw amount are mutually exclusive at the provider, so `amount` is
+ignored when `products` is present. Paystack rejects catalog checkouts with
+`UnsupportedProviderError`.
 
 ### Refund
 
@@ -500,6 +578,99 @@ interface Customer {
   readonly phone?: string;
   readonly name?: string;
   readonly metadata?: Metadata;
+}
+```
+
+### RecurringCadence
+
+```ts
+interface RecurringCadence {
+  readonly interval: "day" | "week" | "month" | "year";
+  readonly frequency: number; // positive integer; 1 = every interval
+}
+
+// Validator factory (throws ValidationError for an unknown interval or bad frequency):
+function RecurringCadence(input: { interval: string; frequency: number }): RecurringCadence;
+```
+
+### Product
+
+```ts
+type ProductStatus = "active" | "archived";
+type PriceType = "fixed" | "free" | "custom";
+
+interface Product {
+  readonly id: string;
+  readonly providerId: Provider;
+  readonly name: string;
+  readonly description?: string;
+  readonly price: ProductPrice;
+  readonly status: ProductStatus;
+  readonly billingCycle?: RecurringCadence; // present on recurring products
+  readonly trialPeriod?: RecurringCadence;  // free period before the first charge
+  readonly metadata: Metadata;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly archivedAt?: Date;
+}
+
+interface ProductPrice {
+  readonly priceType: PriceType;
+  readonly currency: Currency;
+  readonly amount?: Money;          // fixed
+  readonly presetAmount?: Money;    // custom (pay what you want)
+  readonly minimumAmount?: Money;
+  readonly maximumAmount?: Money;
+  readonly currencyOptions: ReadonlyArray<CurrencyPriceOption>;
+}
+
+// isRecurring(product) => boolean — convenience check for billingCycle presence
+```
+
+### Subscription
+
+```ts
+type SubscriptionStatus =
+  | { readonly kind: "trialing"; readonly trialEnd: Date }
+  | { readonly kind: "active" }
+  | { readonly kind: "pastDue" }
+  | { readonly kind: "unpaid" }
+  | { readonly kind: "canceled"; readonly canceledAt: Date }
+  | { readonly kind: "paused" };
+
+interface Subscription {
+  readonly id: string;
+  readonly providerId: Provider;
+  readonly customer: Customer;
+  readonly productId?: string;
+  readonly productName?: string;
+  readonly status: SubscriptionStatus;
+  readonly amount: Money;
+  readonly billingCycle: RecurringCadence;
+  readonly quantity: number;
+  readonly currentPeriodStart: Date;
+  readonly currentPeriodEnd: Date;
+  readonly nextBilledAt?: Date;
+  readonly cancelAtPeriodEnd: boolean;
+  readonly canceledAt?: Date;
+  readonly createdAt: Date;
+  readonly metadata: Metadata;
+}
+
+// isSubscriptionActive(status)     — active or trialing (grants access)
+// isSubscriptionDelinquent(status) — pastDue or unpaid (needs attention)
+// isFinalSubscriptionStatus(status) — canceled
+```
+
+An unrecognised provider status maps to `paused`, never to `active`: new statuses must not
+silently grant access.
+
+### PortalSession
+
+```ts
+interface PortalSession {
+  readonly id?: string; // psn_... — correlation only, not a credential
+  readonly url: string; // short-lived credential; never log or cache
 }
 ```
 
@@ -787,6 +958,7 @@ All errors extend `PaymentError`:
 | `ProviderRateLimitError` | 429 | Yes | Provider 429 |
 | `VerificationError` | 502 | Yes | Verification API call failed |
 | `WebhookValidationError` | 401 | No | Invalid signature or body |
+| `UnsupportedProviderError` | 501 | No | The configured provider does not implement the requested capability (catalog, subscriptions, customers, portal) |
 | `RefundError` | 400 | No | Refund rejected by provider |
 | `InternalError` | 500 | No | SDK bug — report it |
 

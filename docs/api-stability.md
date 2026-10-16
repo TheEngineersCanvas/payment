@@ -43,7 +43,9 @@ New methods or optional parameters may be added in minor versions without breaki
 
 - New methods on service facades (e.g., `payments.fetchByReference()`)
 - New optional fields on `PaymentClientConfig`
-- New optional fields on input types (`PaymentRequest`, `RefundCreateInput`, `WebhookInput`)
+- New optional fields on input types (`PaymentRequest`, `RefundCreateInput`, `WebhookInput`, `CreateProductInput`, `UpdateSubscriptionInput`, `CreateCustomerInput`)
+- New service facades on `PaymentClient` (`products`, `subscriptions`, `customers` were added in v0.1.0-RC11) and new optional fields on their input types
+- New capability ports (`SubscriptionProvider` was added in v0.1.0-RC11); a provider that does not implement one keeps working, and its facade methods return `UnsupportedProviderError`
 
 Required parameters on existing methods will **not** change in minor versions.
 

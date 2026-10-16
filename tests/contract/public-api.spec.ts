@@ -59,6 +59,7 @@ import {
   type PaymentStatusKind,
   type PaymentRequest,
   type CustomerReference,
+  type PaymentRequestItem,
   type PaymentChannel,
   type PaymentAttempt,
   type Customer,
@@ -92,6 +93,41 @@ import {
   type TransferSucceeded,
   type TransferFailed,
   type TransferReversed,
+  type Product,
+  type ProductStatus,
+  type ProductPrice,
+  type PriceType,
+  type CurrencyPriceOption,
+  RecurringCadence,
+  type RecurringInterval,
+  isRecurring,
+  type Subscription,
+  type SubscriptionStatus,
+  type SubscriptionStatusKind,
+  isFinalSubscriptionStatus,
+  isSubscriptionActive,
+  isSubscriptionDelinquent,
+  type PortalSession,
+  type ProductService,
+  type SubscriptionService,
+  type CustomerService,
+  type SubscriptionProvider,
+  type ProviderInstance,
+  isSubscriptionProvider,
+  type CreateProductInput,
+  type UpdateProductInput,
+  type ProductListQuery,
+  type ProductPriceInput,
+  type CurrencyPriceInput,
+  type SubscriptionListQuery,
+  type UpdateSubscriptionInput,
+  type CancelSubscriptionInput,
+  type CreateCustomerInput,
+  type UpdateCustomerInput,
+  type CustomerListQuery,
+  type SubscriptionUpdated,
+  type SubscriptionCanceled,
+  UnsupportedProviderError,
   createMockClient,
   MockHttpClient,
   type MockResponse,
@@ -100,7 +136,7 @@ import {
 
 describe("public-api barrel exports", () => {
   it("exports all documented value exports", () => {
-    expect(VERSION).toBe("0.1.0-RC10");
+    expect(VERSION).toBe("0.1.0-RC11");
     expect(typeof createPaymentClient).toBe("function");
     expect(typeof Money).toBe("function");
     expect(typeof MinorUnits).toBe("function");
@@ -133,6 +169,13 @@ describe("public-api barrel exports", () => {
     expect(typeof isFinalRefundStatus).toBe("function");
     expect(typeof isFinalTransferStatus).toBe("function");
     expect(typeof RefundReason).toBe("function");
+    expect(typeof UnsupportedProviderError).toBe("function");
+    expect(typeof RecurringCadence).toBe("function");
+    expect(typeof isRecurring).toBe("function");
+    expect(typeof isSubscriptionProvider).toBe("function");
+    expect(typeof isFinalSubscriptionStatus).toBe("function");
+    expect(typeof isSubscriptionActive).toBe("function");
+    expect(typeof isSubscriptionDelinquent).toBe("function");
     expect(typeof createMockClient).toBe("function");
     expect(typeof MockHttpClient).toBe("function");
   });
@@ -165,6 +208,7 @@ describe("public-api barrel exports", () => {
       PaymentStatusKind: null as PaymentStatusKind | null,
       PaymentRequest: null as PaymentRequest | null,
       CustomerReference: null as CustomerReference | null,
+      PaymentRequestItem: null as PaymentRequestItem | null,
       PaymentChannel: null as PaymentChannel | null,
       PaymentAttempt: null as PaymentAttempt | null,
       Customer: null as Customer | null,
@@ -197,6 +241,34 @@ describe("public-api barrel exports", () => {
       TransferSucceeded: null as TransferSucceeded | null,
       TransferFailed: null as TransferFailed | null,
       TransferReversed: null as TransferReversed | null,
+      Product: null as Product | null,
+      ProductStatus: null as ProductStatus | null,
+      ProductPrice: null as ProductPrice | null,
+      PriceType: null as PriceType | null,
+      CurrencyPriceOption: null as CurrencyPriceOption | null,
+      RecurringInterval: null as RecurringInterval | null,
+      Subscription: null as Subscription | null,
+      SubscriptionStatus: null as SubscriptionStatus | null,
+      SubscriptionStatusKind: null as SubscriptionStatusKind | null,
+      PortalSession: null as PortalSession | null,
+      ProductService: null as ProductService | null,
+      SubscriptionService: null as SubscriptionService | null,
+      CustomerService: null as CustomerService | null,
+      SubscriptionProvider: null as SubscriptionProvider | null,
+      ProviderInstance: null as ProviderInstance | null,
+      CreateProductInput: null as CreateProductInput | null,
+      UpdateProductInput: null as UpdateProductInput | null,
+      ProductListQuery: null as ProductListQuery | null,
+      ProductPriceInput: null as ProductPriceInput | null,
+      CurrencyPriceInput: null as CurrencyPriceInput | null,
+      SubscriptionListQuery: null as SubscriptionListQuery | null,
+      UpdateSubscriptionInput: null as UpdateSubscriptionInput | null,
+      CancelSubscriptionInput: null as CancelSubscriptionInput | null,
+      CreateCustomerInput: null as CreateCustomerInput | null,
+      UpdateCustomerInput: null as UpdateCustomerInput | null,
+      CustomerListQuery: null as CustomerListQuery | null,
+      SubscriptionUpdated: null as SubscriptionUpdated | null,
+      SubscriptionCanceled: null as SubscriptionCanceled | null,
       MockResponse: null as MockResponse | null,
       MockClientOptions: null as MockClientOptions | null,
     };

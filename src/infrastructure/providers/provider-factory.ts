@@ -1,9 +1,8 @@
 import type { Provider } from "../../domain/provider/provider.js";
-import type { PaymentProvider } from "../../application/ports/payment-provider.js";
-import type { ProviderFactory, ProviderConfig, ProviderDeps } from "../../application/ports/provider-factory.js";
+import type { ProviderFactory, ProviderConfig, ProviderDeps, ProviderInstance } from "../../application/ports/provider-factory.js";
 import { ConfigurationError } from "../../errors/configuration-error.js";
 
-type ProviderConstructor = (config: ProviderConfig, deps: ProviderDeps) => PaymentProvider;
+type ProviderConstructor = (config: ProviderConfig, deps: ProviderDeps) => ProviderInstance;
 
 const registry = new Map<Provider, ProviderConstructor>();
 
@@ -16,7 +15,7 @@ export function registerProvider(id: Provider, factory: ProviderConstructor): vo
 
 export function createProviderFactory(): ProviderFactory {
   return {
-    create(id: Provider, config: ProviderConfig, deps: ProviderDeps): PaymentProvider {
+    create(id: Provider, config: ProviderConfig, deps: ProviderDeps): ProviderInstance {
       const factory = registry.get(id);
       if (!factory) {
         throw new ConfigurationError(
