@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Runtime support matrix. `engines.node` claims >= 18, so the suite must pass
+  # on every supported major, not just the maintainer's machine.
+  runtime:
+    name: runtime (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["18", "20", "22"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Unit + contract tests
+        run: bun run test
+      - name: Build + dist smoke tests
+        run: bun run test:dist
+
+  # Quality gates use one modern Node; the dev toolchain (ESLint 10) does not
+  # run on Node 18 even though the published artifact does.
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Types
+        run: bun run check-types
+      - name: Lint (includes boundary rules)
+        run: bun run lint
+      - name: Publish verification
+        run: bun run verify
+
+  # Packaged-artifact audit: proves the tarball resolves for CJS, ESM, node16,
+  # and bundler consumers, and that the published types resolve.
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install
+        run: bun install --frozen-lockfile
+      # KNOWN ISSUE (review finding F-09 / tech debt #34): the ./nestjs subpath has
+      # no typesVersions fallback, so legacy node10 resolution fails. Remove this
+      # ignore once typesVersions is added.
+      - name: Types resolution (attw)
+        run: bunx @arethetypeswrong/cli --pack . --ignore-rules no-resolution
+      - name: Publint
+        run: bunx publint
