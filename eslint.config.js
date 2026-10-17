@@ -61,6 +61,9 @@ export default [
       "prefer-const": "error",
       "no-var": "error",
 
+      // NOTE: this rule is currently INERT under ESLint 10 + eslint-plugin-boundaries 7.x
+      // (reproduced with ESLint 9 too — see technical debt #31). Real enforcement lives in
+      // tests/contract/layer-boundaries.spec.ts, which fails CI on any matrix violation.
       "boundaries/dependencies": ["error", {
         default: "disallow",
         policies: [

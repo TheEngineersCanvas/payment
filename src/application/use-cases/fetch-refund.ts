@@ -5,7 +5,7 @@ import type { Refund } from "../../domain/refund/refund.js";
 import { err, ok, type Result } from "../../shared/result/result.js";
 import type { PaymentError } from "../../errors/payment-error.js";
 import { InternalError } from "../../errors/internal-error.js";
-import { mapRefundResultToRefund } from "../../infrastructure/providers/paystack/paystack-mapper.js";
+import { mapRefundResultToRefund } from "../mappers/refund-result-mapper.js";
 import type { Provider } from "../../domain/provider/provider.js";
 
 export interface FetchRefundDeps {

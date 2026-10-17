@@ -7,6 +7,7 @@
  * @see {@link WebhookController}
  */
 export interface RawBodyRequest {
-  readonly rawBody?: string | Buffer;
+  /** Nest's raw body is a `Buffer`; typed as `Uint8Array` to avoid a Node types dependency. */
+  readonly rawBody?: string | Uint8Array;
   readonly headers?: Record<string, string | readonly string[] | undefined>;
 }

@@ -9,7 +9,7 @@ import type { Refund } from "../../domain/refund/refund.js";
 import { err, ok, type Result } from "../../shared/result/result.js";
 import { ValidationError } from "../../errors/validation-error.js";
 import type { PaymentError } from "../../errors/payment-error.js";
-import { mapRefundResultToRefund } from "../../infrastructure/providers/paystack/paystack-mapper.js";
+import { mapRefundResultToRefund } from "../mappers/refund-result-mapper.js";
 
 export interface RefundPaymentDeps {
   readonly provider: PaymentProvider;

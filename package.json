@@ -1,6 +1,6 @@
 {
   "name": "@TheEngineersCanvas/payment",
-  "version": "0.1.0-RC12",
+  "version": "0.1.0-RC13",
   "description": "Framework-agnostic payment abstraction SDK By TheEngineersCanvas",
   "license": "Apache-2.0",
   "author": "TheEngineersCanvas",
@@ -31,15 +31,26 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./nestjs": {
-      "types": "./dist/adapters/nestjs/index.d.ts",
-      "import": "./dist/adapters/nestjs/index.js",
-      "require": "./dist/adapters/nestjs/index.cjs"
-    }
+      "import": {
+        "types": "./dist/adapters/nestjs/index.d.ts",
+        "default": "./dist/adapters/nestjs/index.js"
+      },
+      "require": {
+        "types": "./dist/adapters/nestjs/index.d.cts",
+        "default": "./dist/adapters/nestjs/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

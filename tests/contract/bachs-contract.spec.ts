@@ -10,7 +10,7 @@ import { PaymentReference } from "../../src/domain/reference/payment-reference.j
 import type { PaymentRequest } from "../../src/domain/payment/payment-request.js";
 import type { ProviderConfig } from "../../src/application/ports/provider-factory.js";
 import { HmacWebhookVerifier } from "../../src/infrastructure/webhook/hmac-webhook-verifier.js";
-import { MockHttpClient } from "../helpers/mock-http-client.js";
+import { MockHttpClient } from "../../src/infrastructure/http/mock-http-client.js";
 import { NoopLogger } from "../../src/infrastructure/logging/noop-logger.js";
 import { SystemClock } from "../../src/infrastructure/clock/system-clock.js";
 import { UlidIdGenerator } from "../../src/infrastructure/id/ulid-id-generator.js";
@@ -63,7 +63,7 @@ describe("Provider contract — Bachs", () => {
 
   describe("initialize", () => {
     it("creates a checkout session and returns an initialized Payment", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/checkout-sessions`, {
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, {
         status: 201,
         body: loadFixture("bachs-checkout-create.json"),
       });
@@ -80,7 +80,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("sends the amount as a decimal string, never minor units", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/checkout-sessions`, {
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, {
         status: 201,
         body: loadFixture("bachs-checkout-create.json"),
       });
@@ -100,7 +100,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("returns an error when the provider fails", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/checkout-sessions`, {
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, {
         status: 500,
         body: JSON.stringify({ error_code: "INTERNAL_SERVER_ERROR", detail: "boom" }),
       });
@@ -112,7 +112,7 @@ describe("Provider contract — Bachs", () => {
 
   describe("verify", () => {
     it("verifies a checkout id and prefers the embedded charge", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/checkout-sessions/chk_1M2N3o4P5q6R7s8T`, {
+      http.on("GET", `${BASE_URL}/v1/checkout-sessions/chk_1M2N3o4P5q6R7s8T`, {
         status: 200,
         body: loadFixture("bachs-checkout-get.json"),
       });
@@ -128,7 +128,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("verifies a payment id", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
         status: 200,
         body: loadFixture("bachs-payment-get.json"),
       });
@@ -151,7 +151,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("returns an error when the checkout does not exist", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/checkout-sessions/chk_missing`, {
+      http.on("GET", `${BASE_URL}/v1/checkout-sessions/chk_missing`, {
         status: 404,
         body: JSON.stringify({ error_code: "NOT_FOUND", detail: "Checkout not found" }),
       });
@@ -163,7 +163,7 @@ describe("Provider contract — Bachs", () => {
 
   describe("fetch", () => {
     it("returns a Payment by id", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
         status: 200,
         body: loadFixture("bachs-payment-get.json"),
       });
@@ -179,7 +179,7 @@ describe("Provider contract — Bachs", () => {
 
   describe("list", () => {
     it("returns a paginated list of payments with a next cursor", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments`, {
+      http.on("GET", `${BASE_URL}/v1/payments`, {
         status: 200,
         body: loadFixture("bachs-payment-list.json"),
       });
@@ -198,7 +198,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("passes a cursor through instead of an offset", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments`, {
+      http.on("GET", `${BASE_URL}/v1/payments`, {
         status: 200,
         body: loadFixture("bachs-payment-list.json"),
       });
@@ -226,7 +226,7 @@ describe("Provider contract — Bachs", () => {
 
   describe("health", () => {
     it("returns healthy when reachable", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments`, {
+      http.on("GET", `${BASE_URL}/v1/payments`, {
         status: 200,
         body: loadFixture("bachs-payment-list.json"),
       });
@@ -239,11 +239,11 @@ describe("Provider contract — Bachs", () => {
 
   describe("refund", () => {
     it("reads the charge first, then creates an asynchronous refund", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
         status: 200,
         body: loadFixture("bachs-payment-get.json"),
       });
-      http.setResponse("POST", `${BASE_URL}/v1/refunds`, {
+      http.on("POST", `${BASE_URL}/v1/refunds`, {
         status: 201,
         body: loadFixture("bachs-refund-create.json"),
       });
@@ -269,7 +269,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("refuses to refund a charge Bachs reports as not refundable", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
         status: 200,
         body: JSON.stringify({
           ...JSON.parse(loadFixture("bachs-payment-get.json")) as object,
@@ -288,7 +288,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("returns an error when the charge cannot be read", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/payments/ch_missing0000`, {
+      http.on("GET", `${BASE_URL}/v1/payments/ch_missing0000`, {
         status: 404,
         body: JSON.stringify({ error_code: "NOT_FOUND", detail: "Payment not found" }),
       });
@@ -305,11 +305,11 @@ describe("Provider contract — Bachs", () => {
 
   describe("fetchRefund", () => {
     it("returns a settled refund", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/refunds/rfnd_4b9c2e7a1d35a0f81c62`, {
+      http.on("GET", `${BASE_URL}/v1/refunds/rfnd_4b9c2e7a1d35a0f81c62`, {
         status: 200,
         body: loadFixture("bachs-refund-get.json"),
       });
-      http.setResponse("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
         status: 200,
         body: loadFixture("bachs-payment-get.json"),
       });
@@ -324,7 +324,7 @@ describe("Provider contract — Bachs", () => {
     });
 
     it("returns an error when the refund does not exist", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/refunds/rfnd_missing`, {
+      http.on("GET", `${BASE_URL}/v1/refunds/rfnd_missing`, {
         status: 404,
         body: JSON.stringify({ error_code: "NOT_FOUND", detail: "Refund not found" }),
       });

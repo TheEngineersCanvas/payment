@@ -11,7 +11,11 @@ import type { Provider } from "../../domain/provider/provider.js";
 
 export interface WebhookInput {
   readonly provider?: string;
-  readonly rawBody: string | Buffer;
+  /**
+   * Exact received bytes. `Buffer` is accepted too — it is a `Uint8Array` —
+   * but the public type avoids requiring `@types/node` of consumers.
+   */
+  readonly rawBody: string | Uint8Array;
   readonly signature: string;
   readonly headers?: Readonly<Record<string, string | readonly string[] | undefined>>;
 }

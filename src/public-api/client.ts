@@ -174,7 +174,7 @@ export function createPaymentClient(config: PaymentClientConfig): PaymentClient 
   };
 }
 
-export function fromEnv(): PaymentClient {
+export function createClientFromEnv(): PaymentClient {
   const defaultProvider = process.env.TEC_PAYMENT_DEFAULT_PROVIDER ?? "paystack";
   const logLevel = (process.env.TEC_PAYMENT_LOGGING_LEVEL ?? "info") as "debug" | "info" | "warn" | "error";
 
@@ -210,4 +210,10 @@ export function fromEnv(): PaymentClient {
   });
 }
 
-createPaymentClient.fromEnv = fromEnv;
+/**
+ * The standalone implementation is named distinctly from the property so the
+ * generated `.d.ts` emits `var fromEnv: typeof createClientFromEnv` instead of
+ * a self-referential `typeof fromEnv` (which is invalid TypeScript for
+ * consumers using `skipLibCheck: false`).
+ */
+createPaymentClient.fromEnv = createClientFromEnv;

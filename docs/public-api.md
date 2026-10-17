@@ -314,7 +314,7 @@ interface WebhookService {
 
 ```ts
 const result = await client.webhooks.receive({
-  rawBody: req.body,         // Buffer | string — must be exact bytes
+  rawBody: req.body,         // Uint8Array | string — must be exact bytes (Buffer works)
   signature: req.headers["x-paystack-signature"],
   provider: "paystack",       // optional — auto-detected if omitted
 });
@@ -780,7 +780,7 @@ interface RefundResult {
 ```ts
 interface WebhookInput {
   readonly provider?: string;
-  readonly rawBody: string | Buffer;
+  readonly rawBody: string | Uint8Array;
   readonly signature: string;
   readonly headers?: Readonly<Record<string, string | readonly string[] | undefined>>;
 }

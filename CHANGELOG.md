@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC13] — Unreleased
+
+### Fixed
+
+- **CJS TypeScript consumers can import the package again.** `package.json#exports` served the ESM `.d.ts` under the `require` condition, so any TypeScript consumer compiled as CommonJS (`module: node16`, the default shape of a NestJS app) failed with `TS1479` on import — including the `./nestjs` subpath, whose primary audience is CJS. Conditions are now split (`import` → `.d.ts`, `require` → `.d.cts`, both already emitted by tsup). Runtime `require` was never affected; only types were.
+- **Published declarations are valid under `skipLibCheck: false`.** `dist/index.d.ts` emitted a self-referential `var fromEnv: typeof fromEnv` (`TS2502`), making the package's own `.d.ts` un-typecheckable for consumers who disable lib checking. The standalone factory is now named distinctly (`createClientFromEnv`) so the emitted namespace member references an unambiguous type.
+- **Public webhook types no longer require `@types/node`.** `WebhookVerifier` and `WebhookInput` referenced `Buffer` (`TS2580` for consumers without Node types); they now use `Uint8Array`, which `Buffer` satisfies.
+- **The agent cookbook's testing recipe now matches the published API.** It called `http.setResponse(...)`, which exists only in the repo's internal test helper; the published `MockHttpClient` exposes the fluent `on(...)` (plus `getRequests()`, `clearRequests()`, `reset()`). The duplicate internal helper was deleted — tests now use the public class, so docs and implementation cannot diverge again.
+- **README transfers example used a property that does not exist** (`recipient.result?.code` on `Result<TransferRecipient, …>`), producing a type error for anyone copying it. It now checks `recipient.ok` and uses `recipient.value.code`.
+
+### Changed
+
+- **Layer enforcement is real again.** `tests/contract/layer-boundaries.spec.ts` walks the import graph and fails on any violation of the documented matrix, on NestJS imports outside `src/adapters/`, and on production code importing the test suite. Verified to catch an injected `domain → infrastructure` import. This replaces reliance on the currently-inert `boundaries/dependencies` ESLint rule (technical debt #31).
+- `mapRefundResultToRefund` moved from the Paystack mapper to `src/application/mappers/refund-result-mapper.ts` — the application layer no longer imports infrastructure (two call sites were violating the matrix).
+- CI workflow added (`.github/workflows/ci.yml`): Node 18/20/22 runtime matrix with unit + contract + dist smoke tests, plus quality gates (types, lint, `verify`) and packaged-artifact checks (`attw`, `publint`).
+
+### Notes
+
+- No runtime behaviour changed: every fix in this release is packaging, types, docs, or architecture enforcement.
+- `attw` still reports `no-resolution` for `@TheEngineersCanvas/payment/nestjs` under legacy `node10` resolution; a `typesVersions` fallback is deferred (technical debt #34).
+
 ## [0.1.0-RC12] — Unreleased
 
 ### Added

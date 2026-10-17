@@ -58,7 +58,9 @@ The **only** layer visible to consumers. Everything else is internal and may cha
 
 ## Dependency Rules
 
-Enforced by ESLint (`eslint-plugin-boundaries`):
+Enforced by `tests/contract/layer-boundaries.spec.ts` (a dependency-free import-graph check that fails CI on any violation, and on the NestJS peer dependency leaking outside `src/adapters/`):
+
+> The `boundaries/dependencies` ESLint rule is configured but inert under ESLint 10 with eslint-plugin-boundaries 7.x — reproduced under ESLint 9 as well (technical debt #31). The test is the gate; do not rely on the rule until it is repaired or replaced.
 
 | Layer | May import from |
 |-------|----------------|

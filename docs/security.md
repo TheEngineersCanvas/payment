@@ -21,7 +21,7 @@
 
 **The `rawBody` passed to `client.webhooks.receive()` MUST be the exact bytes the provider POSTed.** Re-serializing parsed JSON will produce a different byte sequence and cause signature verification to fail.
 
-The SDK accepts both `string` and `Buffer` for `rawBody`. When a `Buffer` is passed, the bytes are HMAC'd directly — no UTF-8 re-encoding occurs. This is the recommended path:
+The SDK accepts both `string` and `Uint8Array` for `rawBody` (`Buffer` is a `Uint8Array`, so it works everywhere and remains the recommended path). When bytes are passed, they are HMAC'd directly — no UTF-8 re-encoding occurs:
 
 ```ts
 // Next.js (App Router)

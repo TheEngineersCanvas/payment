@@ -1,3 +1,3 @@
 export interface WebhookVerifier {
-  verify(rawBody: string | Buffer, signature: string): boolean;
+  verify(rawBody: string | Uint8Array, signature: string): boolean;
 }

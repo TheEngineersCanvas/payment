@@ -10,7 +10,7 @@ import { PaymentReference } from "../../src/domain/reference/payment-reference.j
 import type { PaymentRequest } from "../../src/domain/payment/payment-request.js";
 import type { ProviderConfig } from "../../src/application/ports/provider-factory.js";
 import { HmacWebhookVerifier } from "../../src/infrastructure/webhook/hmac-webhook-verifier.js";
-import { MockHttpClient } from "../helpers/mock-http-client.js";
+import { MockHttpClient } from "../../src/infrastructure/http/mock-http-client.js";
 import { NoopLogger } from "../../src/infrastructure/logging/noop-logger.js";
 import { SystemClock } from "../../src/infrastructure/clock/system-clock.js";
 import { UlidIdGenerator } from "../../src/infrastructure/id/ulid-id-generator.js";
@@ -60,7 +60,7 @@ describe("Provider contract — Paystack", () => {
 
   describe("initialize", () => {
     it("returns a Payment with authorizationUrl", async () => {
-      http.setResponse("POST", "https://api.paystack.co/transaction/initialize", {
+      http.on("POST", "https://api.paystack.co/transaction/initialize", {
         status: 200,
         body: loadFixture("paystack-initialize.json"),
       });
@@ -78,7 +78,7 @@ describe("Provider contract — Paystack", () => {
     });
 
     it("returns error when provider fails", async () => {
-      http.setResponse("POST", "https://api.paystack.co/transaction/initialize", {
+      http.on("POST", "https://api.paystack.co/transaction/initialize", {
         status: 500,
         body: '{"error": "server error"}',
       });
@@ -101,7 +101,7 @@ describe("Provider contract — Paystack", () => {
 
   describe("verify", () => {
     it("returns a Payment with success status", async () => {
-      http.setResponse("GET", "https://api.paystack.co/transaction/verify/order-9001", {
+      http.on("GET", "https://api.paystack.co/transaction/verify/order-9001", {
         status: 200,
         body: loadFixture("paystack-verify.json"),
       });
@@ -118,7 +118,7 @@ describe("Provider contract — Paystack", () => {
 
   describe("fetch", () => {
     it("returns a Payment by id", async () => {
-      http.setResponse("GET", "https://api.paystack.co/transaction/3811142484", {
+      http.on("GET", "https://api.paystack.co/transaction/3811142484", {
         status: 200,
         body: loadFixture("paystack-verify.json"),
       });
@@ -134,7 +134,7 @@ describe("Provider contract — Paystack", () => {
 
   describe("list", () => {
     it("returns a paginated list of Payments", async () => {
-      http.setResponse("GET", "https://api.paystack.co/transaction", {
+      http.on("GET", "https://api.paystack.co/transaction", {
         status: 200,
         body: loadFixture("paystack-list.json"),
       });
@@ -164,7 +164,7 @@ describe("Provider contract — Paystack", () => {
 
   describe("health", () => {
     it("returns healthy when reachable", async () => {
-      http.setResponse("GET", "https://api.paystack.co/transaction", {
+      http.on("GET", "https://api.paystack.co/transaction", {
         status: 200,
         body: '{"status":true}',
       });
@@ -177,7 +177,7 @@ describe("Provider contract — Paystack", () => {
 
   describe("refund", () => {
     it("returns a RefundResult on success", async () => {
-      http.setResponse("POST", "https://api.paystack.co/refund", {
+      http.on("POST", "https://api.paystack.co/refund", {
         status: 200,
         body: loadFixture("paystack-refund.json"),
       });
@@ -198,7 +198,7 @@ describe("Provider contract — Paystack", () => {
     });
 
     it("returns error when provider fails", async () => {
-      http.setResponse("POST", "https://api.paystack.co/refund", {
+      http.on("POST", "https://api.paystack.co/refund", {
         status: 500,
         body: '{"error": "server error"}',
       });
@@ -215,7 +215,7 @@ describe("Provider contract — Paystack", () => {
 
   describe("fetchRefund", () => {
     it("returns a RefundResult on success", async () => {
-      http.setResponse("GET", "https://api.paystack.co/refund/500", {
+      http.on("GET", "https://api.paystack.co/refund/500", {
         status: 200,
         body: loadFixture("paystack-refund.json"),
       });
@@ -231,7 +231,7 @@ describe("Provider contract — Paystack", () => {
     });
 
     it("returns error when refund not found", async () => {
-      http.setResponse("GET", "https://api.paystack.co/refund/999", {
+      http.on("GET", "https://api.paystack.co/refund/999", {
         status: 404,
         body: '{"status": false, "message": "Refund not found"}',
       });

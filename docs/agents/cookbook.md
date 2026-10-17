@@ -370,7 +370,7 @@ reconcile (fetch by reference/id) before retrying.
 import { createMockClient } from "@TheEngineersCanvas/payment";
 
 const { client, http } = createMockClient({ provider: "bachs", webhookSecret: "whsec_test" });
-http.setResponse("POST", "/v1/checkout-sessions", {
+http.on("POST", "/v1/checkout-sessions", {
   status: 201,
   body: JSON.stringify({ checkout_id: "chk_1", checkout_url: "https://checkout.bachs.io/c/x", status: "open" }),
 });
@@ -380,6 +380,7 @@ expect(result.ok).toBe(true);
 ```
 
 - `http.getRequests()` exposes every request for assertions (URL, method, body).
+- `http.on()` is fluent (`http.on(a).on(b)`) and `http.reset()` clears both stubbed responses and recorded requests.
 - A response `>= 400` becomes a `ProviderError` with that status, so error paths are testable.
 - Webhooks: sign a body yourself with `crypto.createHmac` and call `client.webhooks.receive(...)`.
 - The repo's own fixtures live in `tests/fixtures/bachs-*.json` and `tests/fixtures/paystack-*.json`

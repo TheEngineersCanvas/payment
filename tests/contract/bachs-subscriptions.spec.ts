@@ -6,7 +6,7 @@ import { PaymentReference } from "../../src/domain/reference/payment-reference.j
 import { RecurringCadence } from "../../src/domain/product/recurring-cadence.js";
 import type { ProviderConfig } from "../../src/application/ports/provider-factory.js";
 import { HmacWebhookVerifier } from "../../src/infrastructure/webhook/hmac-webhook-verifier.js";
-import { MockHttpClient } from "../helpers/mock-http-client.js";
+import { MockHttpClient } from "../../src/infrastructure/http/mock-http-client.js";
 import { NoopLogger } from "../../src/infrastructure/logging/noop-logger.js";
 import { SystemClock } from "../../src/infrastructure/clock/system-clock.js";
 import { UlidIdGenerator } from "../../src/infrastructure/id/ulid-id-generator.js";
@@ -113,7 +113,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("builds a product cart instead of ad-hoc pricing when products are given", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
 
       const result = await adapter.initialize({
         amount: Money({ amount: 0, currency: "USD" }),
@@ -132,7 +132,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("passes a pay-what-you-want amount as a decimal string", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
 
       await adapter.initialize({
         amount: Money({ amount: 0, currency: "USD" }),
@@ -148,7 +148,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("still uses ad-hoc pricing when no products are given", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
 
       await adapter.initialize({
         amount: Money({ amount: 2900, currency: "USD" }),
@@ -167,7 +167,7 @@ describe("Bachs subscription surface", () => {
 
   describe("products", () => {
     it("lists products with a limit and maps the page", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/products`, {
+      http.on("GET", `${BASE_URL}/v1/products`, {
         status: 200,
         body: JSON.stringify({
           items: [JSON.parse(productJson()) as object],
@@ -186,7 +186,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("passes the cursor and include_archived through", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/products`, {
+      http.on("GET", `${BASE_URL}/v1/products`, {
         status: 200,
         body: JSON.stringify({ items: [], pagination: { limit: 20, offset: 0, total: 0 } }),
       });
@@ -199,7 +199,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("creates a recurring product with decimal amounts", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/products`, { status: 201, body: productJson() });
+      http.on("POST", `${BASE_URL}/v1/products`, { status: 201, body: productJson() });
 
       const result = await adapter.createProduct({
         name: "Pro Plan",
@@ -217,15 +217,15 @@ describe("Bachs subscription surface", () => {
     });
 
     it("updates, archives, and unarchives products", async () => {
-      http.setResponse("PATCH", `${BASE_URL}/v1/products/prod_1`, {
+      http.on("PATCH", `${BASE_URL}/v1/products/prod_1`, {
         status: 200,
         body: productJson({ name: "Renamed" }),
       });
-      http.setResponse("POST", `${BASE_URL}/v1/products/prod_1/archive`, {
+      http.on("POST", `${BASE_URL}/v1/products/prod_1/archive`, {
         status: 200,
         body: productJson({ status: "archived", archived_at: "2026-08-01T00:00:00Z" }),
       });
-      http.setResponse("POST", `${BASE_URL}/v1/products/prod_1/unarchive`, {
+      http.on("POST", `${BASE_URL}/v1/products/prod_1/unarchive`, {
         status: 200,
         body: productJson(),
       });
@@ -240,7 +240,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("returns a provider error when the list fails", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/products`, {
+      http.on("GET", `${BASE_URL}/v1/products`, {
         status: 403,
         body: JSON.stringify({ error_code: "FORBIDDEN", detail: "scope" }),
       });
@@ -251,7 +251,7 @@ describe("Bachs subscription surface", () => {
 
   describe("subscriptions", () => {
     it("pages with offset derived from the page number", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/subscriptions`, {
+      http.on("GET", `${BASE_URL}/v1/subscriptions`, {
         status: 200,
         body: JSON.stringify({
           items: [JSON.parse(subscriptionJson()) as object],
@@ -270,13 +270,13 @@ describe("Bachs subscription surface", () => {
     });
 
     it("fetches a subscription", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, { status: 200, body: subscriptionJson() });
+      http.on("GET", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, { status: 200, body: subscriptionJson() });
       const result = await adapter.fetchSubscription("sub_1a2b3c4d5e");
       expect(result.ok && result.value.status.kind).toBe("active");
     });
 
     it("updates a subscription with a trial end and proration behaviour", async () => {
-      http.setResponse("PATCH", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, {
+      http.on("PATCH", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, {
         status: 200,
         body: subscriptionJson({ status: "trialing", trial_end: "2026-08-10T12:00:00Z" }),
       });
@@ -296,7 +296,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("cancels at the period end with a reason", async () => {
-      http.setResponse("DELETE", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, {
+      http.on("DELETE", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, {
         status: 200,
         body: subscriptionJson({ cancel_at_period_end: true }),
       });
@@ -313,7 +313,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("cancels immediately without a body when no options are given", async () => {
-      http.setResponse("DELETE", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, {
+      http.on("DELETE", `${BASE_URL}/v1/subscriptions/sub_1a2b3c4d5e`, {
         status: 200,
         body: subscriptionJson({ status: "canceled", canceled_at: "2026-08-01T00:00:00Z" }),
       });
@@ -327,7 +327,7 @@ describe("Bachs subscription surface", () => {
 
   describe("customers and the portal", () => {
     it("lists customers with search and offset", async () => {
-      http.setResponse("GET", `${BASE_URL}/v1/customers`, {
+      http.on("GET", `${BASE_URL}/v1/customers`, {
         status: 200,
         body: JSON.stringify({
           items: [
@@ -352,9 +352,9 @@ describe("Bachs subscription surface", () => {
     });
 
     it("creates, updates, and fetches a customer", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/customers`, { status: 201, body: customerJson() });
-      http.setResponse("PATCH", `${BASE_URL}/v1/customers/cust_1`, { status: 200, body: customerJson({ name: "Ada L" }) });
-      http.setResponse("GET", `${BASE_URL}/v1/customers/cust_1`, { status: 200, body: customerJson() });
+      http.on("POST", `${BASE_URL}/v1/customers`, { status: 201, body: customerJson() });
+      http.on("PATCH", `${BASE_URL}/v1/customers/cust_1`, { status: 200, body: customerJson({ name: "Ada L" }) });
+      http.on("GET", `${BASE_URL}/v1/customers/cust_1`, { status: 200, body: customerJson() });
 
       const created = await adapter.createCustomer({ email: "ada@example.com", name: "Ada" });
       const updated = await adapter.updateCustomer("cust_1", { name: "Ada L" });
@@ -366,7 +366,7 @@ describe("Bachs subscription surface", () => {
     });
 
     it("mints a portal session", async () => {
-      http.setResponse("POST", `${BASE_URL}/v1/customers/cust_1/portal-sessions`, {
+      http.on("POST", `${BASE_URL}/v1/customers/cust_1/portal-sessions`, {
         status: 200,
         body: JSON.stringify({ id: "psn_9f2c4a7b1d3e", url: "https://portal.bachs.io/s/6Yc0nQpR2vX1sK7fLbA9tE" }),
       });
@@ -381,7 +381,7 @@ describe("Bachs subscription surface", () => {
   });
 
   it("reports malformed provider payloads as parse errors", async () => {
-    http.setResponse("GET", `${BASE_URL}/v1/products`, { status: 200, body: "not-json" });
+    http.on("GET", `${BASE_URL}/v1/products`, { status: 200, body: "not-json" });
     const result = await adapter.listProducts();
     expect(result.ok).toBe(false);
     if (result.ok) return;

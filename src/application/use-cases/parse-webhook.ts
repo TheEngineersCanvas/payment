@@ -16,7 +16,7 @@ export interface ParseWebhookDeps {
 }
 
 export interface ParseWebhookInput {
-  readonly rawBody: string | Buffer;
+  readonly rawBody: string | Uint8Array;
   readonly signature: string;
   readonly headers?: Readonly<Record<string, string | readonly string[] | undefined>>;
 }
@@ -68,7 +68,7 @@ export async function parseWebhook(
   return result;
 }
 
-function tryConvertBuffer(body: Buffer): Result<string, WebhookValidationError> {
+function tryConvertBuffer(body: Uint8Array): Result<string, WebhookValidationError> {
   try {
     const decoder = new TextDecoder("utf-8", { fatal: true });
     return ok(decoder.decode(body));

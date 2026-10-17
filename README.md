@@ -83,9 +83,11 @@ const recipient = await tec.transfers.createRecipient({
   bankCode: "044",
   currency: Currency("NGN"),
 });
+if (!recipient.ok) throw recipient.error;
+
 const transfer = await tec.transfers.initiate({
   amount: Money({ amount: 1000000, currency: "NGN" }),
-  recipientCode: recipient.result?.code ?? "",
+  recipientCode: recipient.value.code,
   reference: "payout-001",
   reason: "Monthly payout",
   currency: Currency("NGN"),

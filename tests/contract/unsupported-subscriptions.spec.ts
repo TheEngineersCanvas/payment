@@ -3,7 +3,7 @@ import { createPaymentClient } from "../../src/public-api/client.js";
 import { UnsupportedProviderError } from "../../src/errors/unsupported-provider-error.js";
 import { ValidationError } from "../../src/errors/validation-error.js";
 import { ErrorCategory, ErrorCode } from "../../src/errors/error-codes.js";
-import { MockHttpClient } from "../helpers/mock-http-client.js";
+import { MockHttpClient } from "../../src/infrastructure/http/mock-http-client.js";
 
 function paystackClient() {
   return createPaymentClient({
@@ -58,15 +58,15 @@ describe("billing facades on a provider without the subscription capability", ()
 describe("billing facades on Bachs", () => {
   it("serves products, subscriptions, and customers", async () => {
     const http = new MockHttpClient();
-    http.setResponse("GET", "/v1/products", {
+    http.on("GET", "/v1/products", {
       status: 200,
       body: JSON.stringify({ items: [], pagination: { limit: 20, offset: 0, total: 0 } }),
     });
-    http.setResponse("GET", "/v1/subscriptions", {
+    http.on("GET", "/v1/subscriptions", {
       status: 200,
       body: JSON.stringify({ items: [], pagination: { limit: 50, offset: 0, total: 0 } }),
     });
-    http.setResponse("GET", "/v1/customers", {
+    http.on("GET", "/v1/customers", {
       status: 200,
       body: JSON.stringify({ items: [], pagination: { limit: 50, offset: 0, total: 0 } }),
     });
@@ -95,7 +95,7 @@ describe("billing facades on Bachs", () => {
 
   it("sends a single-intent update", async () => {
     const http = new MockHttpClient();
-    http.setResponse("PATCH", "/v1/subscriptions/sub_1", {
+    http.on("PATCH", "/v1/subscriptions/sub_1", {
       status: 200,
       body: JSON.stringify({
         id: "sub_1",
@@ -120,7 +120,7 @@ describe("billing facades on Bachs", () => {
 
   it("emits subscription events to subscribers", async () => {
     const http = new MockHttpClient();
-    http.setResponse("DELETE", "/v1/subscriptions/sub_1", {
+    http.on("DELETE", "/v1/subscriptions/sub_1", {
       status: 200,
       body: JSON.stringify({
         id: "sub_1",
