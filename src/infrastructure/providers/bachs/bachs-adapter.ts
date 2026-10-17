@@ -292,7 +292,7 @@ export class BachsAdapter implements PaymentProvider, SubscriptionProvider {
     }
   }
 
-  async list(query: ListQuery): Promise<Result<Page<Payment>, PaymentError>> {
+  async list(query: ListQuery = {}): Promise<Result<Page<Payment>, PaymentError>> {
     const correlationId = this.idGenerator.generate();
     const perPage = query.perPage ?? DEFAULT_PAGE_SIZE;
     const params = new URLSearchParams({ limit: String(perPage) });
@@ -717,7 +717,7 @@ export class BachsAdapter implements PaymentProvider, SubscriptionProvider {
     }
   }
 
-  async listTransfers(query: ListQuery): Promise<Result<Page<Transfer>, PaymentError>> {
+  async listTransfers(query: ListQuery = {}): Promise<Result<Page<Transfer>, PaymentError>> {
     const correlationId = this.idGenerator.generate();
     const perPage = query.perPage ?? DEFAULT_PAGE_SIZE;
     const page = query.page ?? 1;

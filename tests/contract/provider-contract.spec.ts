@@ -97,6 +97,18 @@ describe("Provider contract — Paystack", () => {
       expect(result.error.code).toBe("UNSUPPORTED");
       expect(http.getRequests()).toHaveLength(0);
     });
+
+    it("rejects an existing-customer checkout with local guidance", async () => {
+      const result = await adapter.initialize(
+        createBaseRequest({ customer: { kind: "existing", providerCustomerId: "CUS_123" } }),
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.code).toBe("VALIDATION");
+      expect(result.error.message).toContain("email");
+      expect(http.getRequests()).toHaveLength(0);
+    });
   });
 
   describe("verify", () => {

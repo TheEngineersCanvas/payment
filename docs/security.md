@@ -92,6 +92,9 @@ The parsed `WebhookEvent.id` is exposed as `eventId` on the emitted `webhook.rec
 ## Transport Security
 
 - All provider HTTP traffic uses HTTPS. The `HttpClient` rejects `http://` URLs at the boundary.
+- **Redirects are not followed.** A `3xx` response becomes a non-retryable `ProviderError` naming the status. Following a redirect could reach an `http://` target (breaking the HTTPS-only rule) or a different origin; API endpoints have no legitimate reason to redirect.
+- **`Retry-After` is honoured and bounded.** On `429`/`5xx` the retry delay comes from the provider header (delta-seconds or HTTP-date), capped at 10 seconds so a hostile value cannot stall the caller. Without the header a jittered base delay (500 ms + up to 250 ms) is used to avoid retry storms.
+- **Mutating requests are never retried automatically** — only `GET`/`HEAD`, and only once. `idempotencyKey` is the mechanism for safe mutation retries.
 - Certificate validation is delegated to the runtime (Node 18+/Bun).
 
 ## Sensitive Data in Errors

@@ -36,7 +36,19 @@
 | 34 | `./nestjs` unresolvable under legacy `node10` resolution | `exports` is ignored by `node10` resolution and there is no `typesVersions` fallback, so `attw` reports `no-resolution`. | Older TS/module setups cannot type-resolve the NestJS subpath. | Add `typesVersions` mapping `nestjs` → `./dist/adapters/nestjs/index.d.ts`. | Low |
 | 35 | Paystack `initialize` with an existing customer sends `email: "unknown"` | `getEmail()` has no email for `{ kind: "existing" }`; Paystack requires a valid email for the transaction. | The provider rejects with a confusing validation error instead of a local, actionable one. | Validate locally (require an email for Paystack initialize) or resolve the customer first. | Low |
 | 36 | Webhook rate-limit buckets grow under distributed abuse | The map is only swept once it holds ≥ 10,000 buckets, and the sweep deletes only expired entries. | Many distinct source IPs inside one window can grow memory before expiry. | Cap the map and evict oldest/soonest-expiring buckets under pressure. | Low |
-| 37 | Test-depth gaps on untested adapter paths | Coverage: 75.1% statements overall; use-cases 63.3% (46.7% functions, `fetch-payment.ts` at 0%), `bachs-adapter.ts` 61.5%, `paystack-adapter.ts` 54.7%, `public-api/client.ts` 69% (`fromEnv` branches). Coverage also counts type-only files (`bachs-types.ts`, `subscription.ts`) as 0%. | Untested paths are exactly the ones that failed in review: payouts/bank/resolve, transfers, env fallbacks. | Add targeted adapter tests, exclude type-only files from coverage, and wire the docs-snippet compile harness into the repo. | Medium |
+| 37 | Thin use-case modules read 0% coverage | `initialize-payment`, `fetch-payment`, `create-recipient`, and `fetch-transfer` are exercised through services and adapters, which the coverage tool does not credit. Overall coverage is now 86.8% with adapter and facade paths covered. | The uncovered files are one-line orchestrators; the real behaviour is tested through contract and integration tests. | Add direct unit tests (assert event emission and argument passing) or credit contract tests in the coverage config. | Low |
+
+## Resolved Debt (v0.1.0-RC14)
+
+| # | Issue | Resolution |
+|---|-------|------------|
+| 32 | HTTP client followed redirects and ignored `Retry-After` | `redirect: "manual"` with a 3xx mapped to a non-retryable `ProviderError`; `Retry-After` (seconds or HTTP-date) honoured for 429/5xx, capped at 10 s; jittered base delay. `src/infrastructure/http/retry-policy.ts` is pure and unit-tested. |
+| 33 | Log redaction skipped arrays | `redact()` now recurses element-wise into arrays (nested secrets redacted; primitives preserved). |
+| 34 | `./nestjs` unresolvable under `node10` | `typesVersions` fallback added; `attw` reports 🟢 for `node10`, `node16` CJS/ESM, and `bundler` on both entry points, and the CI ignore was removed. |
+| 35 | Paystack `initialize` with an existing customer sent `email: "unknown"` | Rejected locally with a `ValidationError` that explains the email requirement and names the supported customer shapes; contract test asserts no HTTP call is made. |
+| 36 | Rate-limit bucket map could grow under a distributed flood | At capacity the guard evicts the buckets with the nearest expiry down to 90% of the cap; covered by a 10,500-request flood test. |
+| — | `list()`/`listTransfers()` threw a raw `TypeError` without an argument | Both adapters default the query to `{}`; a regression test calls `listTransfers()` with no arguments. |
+| — | `ProviderUnauthorizedError` reported 401 for a 403 | The class accepts an explicit `httpStatus`; the HTTP client passes the real status while the default stays 401. |
 
 ## Resolved Debt (v0.1.0-RC13)
 

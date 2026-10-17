@@ -14,11 +14,16 @@ import {
   ProviderRateLimitError,
 } from "../../errors/provider-error.js";
 import type { Provider } from "../../domain/provider/provider.js";
+import { computeRetryDelayMs, parseRetryAfterMs } from "./retry-policy.js";
 
 const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 const DEFAULT_TIMEOUT_MS = 30_000;
-const RETRY_DELAY_MS = 500;
 const MAX_RETRIES = 1;
+
+/** Minimal structural view of response headers, so no DOM/undici types leak in. */
+interface ResponseHeadersLike {
+  get(name: string): string | null;
+}
 
 export interface FetchHttpClientConfig {
   readonly baseUrl?: string;
@@ -54,12 +59,14 @@ export class FetchHttpClient implements HttpClient {
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (attempt > 0) {
+        const delayMs = computeRetryDelayMs({ retryAfterMs: retryAfterFromError(lastError) });
         this.logger?.debug("retrying HTTP request", {
           method: request.method,
           url,
           attempt: String(attempt),
+          delayMs,
         });
-        await sleep(RETRY_DELAY_MS);
+        await sleep(delayMs);
       }
 
       const result = await this.attempt(request, url, timeoutMs, attempt);
@@ -109,12 +116,28 @@ export class FetchHttpClient implements HttpClient {
         headers,
         body: request.body,
         signal: controller.signal,
+        // API endpoints must not redirect: a 30x can point at http:// (breaking
+        // the HTTPS-only rule) or at another origin. Surface it as an error.
+        redirect: "manual",
       });
 
       const body = await response.text();
 
+      if (response.status >= 300 && response.status < 400) {
+        return err(new ProviderError(
+          `Provider responded with a redirect (${response.status}); redirects are not followed`,
+          {
+            provider: this.provider,
+            providerCode: String(response.status),
+            httpStatus: response.status,
+            isRetryable: false,
+            meta: { url, status: response.status },
+          },
+        ));
+      }
+
       if (!response.ok) {
-        return this.mapError(response.status, body, url);
+        return this.mapError(response.status, body, url, response.headers);
       }
 
       const respHeaders: Record<string, string> = {};
@@ -162,14 +185,27 @@ export class FetchHttpClient implements HttpClient {
     return resolved;
   }
 
-  private mapError(status: number, body: string, url: string): Result<never, PaymentError> {
+  private mapError(
+    status: number,
+    body: string,
+    url: string,
+    headers: ResponseHeadersLike,
+  ): Result<never, PaymentError> {
+    const meta: Record<string, unknown> = { url, status, body: body.slice(0, 500) };
+
+    // Retry-After is only meaningful where the provider asked us to come back.
+    const retryAfterMs = parseRetryAfterMs(headers.get("retry-after") ?? undefined, Date.now());
+    if (retryAfterMs !== undefined && (status === 429 || status >= 500)) {
+      meta["retryAfterMs"] = retryAfterMs;
+    }
+
     if (status >= 500) {
       return err(new ProviderUnavailableError(
         `Provider returned ${status} for ${url}`,
         {
           provider: this.provider,
           providerCode: String(status),
-          meta: { url, status, body: body.slice(0, 500) },
+          meta,
         },
       ));
     }
@@ -180,7 +216,7 @@ export class FetchHttpClient implements HttpClient {
         {
           provider: this.provider,
           providerCode: String(status),
-          meta: { url, body: body.slice(0, 500) },
+          meta,
         },
       ));
     }
@@ -191,7 +227,7 @@ export class FetchHttpClient implements HttpClient {
         {
           provider: this.provider,
           providerCode: String(status),
-          meta: { url, body: body.slice(0, 500) },
+          meta,
         },
       ));
     }
@@ -202,7 +238,8 @@ export class FetchHttpClient implements HttpClient {
         {
           provider: this.provider,
           providerCode: String(status),
-          meta: { url, body: body.slice(0, 500) },
+          httpStatus: status,
+          meta,
         },
       ));
     }
@@ -213,7 +250,7 @@ export class FetchHttpClient implements HttpClient {
         {
           provider: this.provider,
           providerCode: String(status),
-          meta: { url, body: body.slice(0, 500) },
+          meta,
         },
       ));
     }
@@ -224,7 +261,7 @@ export class FetchHttpClient implements HttpClient {
         {
           provider: this.provider,
           providerCode: String(status),
-          meta: { url, body: body.slice(0, 500) },
+          meta,
         },
       ));
     }
@@ -236,7 +273,7 @@ export class FetchHttpClient implements HttpClient {
         providerCode: String(status),
         httpStatus: status,
         isRetryable: false,
-        meta: { url, body: body.slice(0, 500) },
+        meta,
       },
     ));
   }
@@ -245,6 +282,11 @@ export class FetchHttpClient implements HttpClient {
 function isAbortError(e: unknown): boolean {
   if (e instanceof Error && e.name === "AbortError") return true;
   return false;
+}
+
+function retryAfterFromError(error: PaymentError | undefined): number | undefined {
+  const value = error?.meta?.["retryAfterMs"];
+  return typeof value === "number" ? value : undefined;
 }
 
 function isRetryableError(error: PaymentError): boolean {

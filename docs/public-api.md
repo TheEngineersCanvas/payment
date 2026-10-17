@@ -554,12 +554,17 @@ type Currency =
   | "GBP"
   | (string & {}); // any valid 3-letter code still type-checks
 
-// Pre-validated constants (equivalent to calling the validator):
-Currency.NGN; // => "NGN"
-Currency.USD; // => "USD"
-
 // Validator factory (throws ValidationError for non-ISO 4217 input):
 function Currency(value: string): Currency;
+
+// Enum-style constants merged onto the validator:
+namespace Currency {
+  export const NGN: Currency;
+  export const USD: Currency;
+}
+
+// Both idioms work:
+Currency.NGN;    // => "NGN"
 Currency("NGN"); // => "NGN"
 ```
 
@@ -955,7 +960,8 @@ All errors extend `PaymentError`:
 | `ProviderUnauthorizedError` | 401 | No | Provider 401/403 |
 | `ProviderNotFoundError` | 404 | No | Provider 404 |
 | `ProviderConflictError` | 409 | No | Provider 409 |
-| `ProviderRateLimitError` | 429 | Yes | Provider 429 |
+| `ProviderRateLimitError` | 429 | Yes | Provider 429 (`Retry-After` honoured, capped at 10 s) |
+| `ProviderError` | varies | No | Unmapped provider status, including `3xx` (redirects are not followed) |
 | `VerificationError` | 502 | Yes | Verification API call failed |
 | `WebhookValidationError` | 401 | No | Invalid signature or body |
 | `UnsupportedProviderError` | 501 | No | The configured provider does not implement the requested capability (catalog, subscriptions, customers, portal) |

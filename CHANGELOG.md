@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC14] — Unreleased
+
+### Fixed
+
+- **Redirects are no longer followed.** `FetchHttpClient` sends `redirect: "manual"` and maps a `3xx` to a non-retryable `ProviderError` that names the status. Previously `fetch` followed redirects by default, which could reach an `http://` target (contradicting the SDK's HTTPS-only rule) or another origin.
+- **`Retry-After` is honoured.** A `429`/`5xx` carrying `Retry-After` (delta-seconds or HTTP-date) delays the retry by that value, capped at 10 seconds, instead of the fixed delay. Unbounded provider values cannot stall a request.
+- **Retry delay is jittered** (base 500 ms + up to 250 ms random) so a fleet of clients does not retry in lockstep.
+- **`ProviderUnauthorizedError` reports the real status** — a `403` was previously surfaced with `httpStatus: 401` (`providerCode` was correct).
+- **Log redaction recurses into arrays.** `ConsoleLogger` skipped array values, so `{ items: [{ apiKey }] }` logged the secret verbatim.
+- **`./nestjs` resolves under legacy `node10` resolution** via a `typesVersions` fallback. `attw` is now 🟢 in all four modes for both entry points, and the CI ignore it required was removed.
+- **Paystack `initialize` with an existing-customer reference fails locally with guidance** (`ValidationError` explaining that Paystack needs an email) instead of sending `email: "unknown"` and surfacing the provider's validation error.
+- **The webhook rate-limit guard stays bounded under a distributed flood**: at capacity it evicts the buckets with the nearest expiry, not just expired ones.
+- **`list()` / `listTransfers()` accept no arguments** (default `{}`) rather than throwing a raw `TypeError` for JavaScript callers.
+- **`docs/public-api.md` Currency block declares the namespace constants it demonstrates**, so the snippet compiles as written (found by the new docs checker).
+
+### Added
+
+- **`bun run check:docs`** — compiles every executable TypeScript snippet in README, `llms.txt`, the agent cookbook, `public-api.md`, and the Bachs guide against the real public types. API-misuse diagnostics (unknown property/method, wrong argument count/type, missing export) fail the run; fragment noise is reported and ignored. Wired into CI's quality job. Current state: 100 snippets compiled, 0 API misuse.
+- **Contract tests for previously untested paths:** `tests/contract/bachs-payouts.spec.ts` (bank codes, account resolve, destinations, payouts), `tests/contract/paystack-transfers.spec.ts` (banks, resolve, recipients, transfers), and `tests/contract/facade-matrix.spec.ts` (every catalog/billing facade method on both sides of the capability boundary).
+- **NestJS rate-limit guard tests** including the flood/eviction behaviour.
+
+### Changed
+
+- **Coverage:** type-only modules are excluded from the report and thresholds rose from 65/60/65/65 to **80/70/80/80**. Overall statements: **86.8%** (from 75.1%); `bachs-adapter.ts` 86.2% (from 61.5%), services 78.0% (from 69.6%).
+- **Agent cookbook** documents the `MockHttpClient` matching rules: exact method+URL first, then a method-blind substring fallback — register full URLs for non-GET calls and patterns only for query-carrying GETs.
+- Local list helpers (`list`, `listTransfers`) are now defaulted parameters on both adapters; no public signature change beyond that.
+
+### Notes
+
+- No runtime behaviour change beyond the HTTP policy fixes above; the rest is tests, tooling, docs, and memory.
+- Remaining known gap: four thin use-case modules (`initialize-payment`, `fetch-payment`, `create-recipient`, `fetch-transfer`) still read 0% coverage because they are exercised through services/adapters rather than called directly (technical debt #37).
+
 ## [0.1.0-RC13] — Unreleased
 
 ### Fixed

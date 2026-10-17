@@ -381,6 +381,7 @@ expect(result.ok).toBe(true);
 
 - `http.getRequests()` exposes every request for assertions (URL, method, body).
 - `http.on()` is fluent (`http.on(a).on(b)`) and `http.reset()` clears both stubbed responses and recorded requests.
+- **Stub exact URLs for non-GET calls.** Matching tries the full method+URL first, then falls back to the first stub whose pattern is a *substring* of the request URL — and the fallback ignores the method. Register full URLs for POST/PATCH/DELETE and use patterns only for query-carrying GETs (a bare `/v1/products` stub would otherwise satisfy both `POST /v1/products` and `GET /v1/products/…`).
 - A response `>= 400` becomes a `ProviderError` with that status, so error paths are testable.
 - Webhooks: sign a body yourself with `crypto.createHmac` and call `client.webhooks.receive(...)`.
 - The repo's own fixtures live in `tests/fixtures/bachs-*.json` and `tests/fixtures/paystack-*.json`

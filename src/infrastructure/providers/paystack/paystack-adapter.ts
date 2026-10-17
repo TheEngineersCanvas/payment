@@ -17,6 +17,7 @@ import type { WebhookVerifier } from "../../../application/ports/webhook-verifie
 import { ok, err, type Result } from "../../../shared/result/result.js";
 import { ProviderError } from "../../../errors/provider-error.js";
 import { UnsupportedProviderError } from "../../../errors/unsupported-provider-error.js";
+import { ValidationError } from "../../../errors/validation-error.js";
 import type { PaymentError } from "../../../errors/payment-error.js";
 import type { WebhookValidationError } from "../../../errors/webhook-validation-error.js";
 import type { ProviderConfig } from "../../../application/ports/provider-factory.js";
@@ -111,6 +112,17 @@ export class PaystackAdapter implements PaymentProvider {
         new UnsupportedProviderError(
           "Paystack does not support catalog checkouts; product-based checkouts need a provider with the subscription capability (Bachs)",
           { provider: this.id },
+        ),
+      );
+    }
+
+    // Paystack's initialize requires an email; an existing-customer reference
+    // carries none, so fail locally with actionable guidance instead of sending
+    // `email: "unknown"` and surfacing the provider's validation error.
+    if (req.customer.kind === "existing") {
+      return err(
+        new ValidationError(
+          'Paystack cannot initialize from an existing customer id because the API requires an email; pass { kind: "new", email } or { kind: "inline", customer }',
         ),
       );
     }
@@ -221,7 +233,7 @@ export class PaystackAdapter implements PaymentProvider {
     }
   }
 
-  async list(query: ListQuery): Promise<Result<Page<Payment>, PaymentError>> {
+  async list(query: ListQuery = {}): Promise<Result<Page<Payment>, PaymentError>> {
     const correlationId = this.idGenerator.generate();
     const params = new URLSearchParams();
 
@@ -527,7 +539,7 @@ export class PaystackAdapter implements PaymentProvider {
     }
   }
 
-  async listTransfers(query: ListQuery): Promise<Result<Page<Transfer>, PaymentError>> {
+  async listTransfers(query: ListQuery = {}): Promise<Result<Page<Transfer>, PaymentError>> {
     const correlationId = this.idGenerator.generate();
     const params = new URLSearchParams();
 
@@ -622,6 +634,7 @@ function getEmail(cr: PaymentRequest["customer"]): string {
     case "new":
       return cr.email;
     case "existing":
-      return "unknown";
+      // Unreachable: initialize() rejects existing-customer references first.
+      return "";
   }
 }

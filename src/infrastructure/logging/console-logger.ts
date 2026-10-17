@@ -4,16 +4,24 @@ const SENSITIVE_RE = /(secret|authorization|password|signature|api[_-]?key|card|
 
 const REPLACEMENT = "[REDACTED]";
 
+function redactValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(redactValue);
+  }
+  if (value !== null && typeof value === "object") {
+    return redact(value as Record<string, unknown>);
+  }
+  return value;
+}
+
 function redact(obj: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const key of Object.keys(obj)) {
     const value = obj[key];
     if (SENSITIVE_RE.test(key)) {
       result[key] = REPLACEMENT;
-    } else if (value && typeof value === "object" && !Array.isArray(value)) {
-      result[key] = redact(value as Record<string, unknown>);
     } else {
-      result[key] = value;
+      result[key] = redactValue(value);
     }
   }
   return result;

@@ -1,6 +1,6 @@
 {
   "name": "@TheEngineersCanvas/payment",
-  "version": "0.1.0-RC13",
+  "version": "0.1.0-RC14",
   "description": "Framework-agnostic payment abstraction SDK By TheEngineersCanvas",
   "license": "Apache-2.0",
   "author": "TheEngineersCanvas",
@@ -52,6 +52,13 @@
     },
     "./package.json": "./package.json"
   },
+  "typesVersions": {
+    "*": {
+      "nestjs": [
+        "./dist/adapters/nestjs/index.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist",
     "README.md",
@@ -73,7 +80,8 @@
     "lint": "eslint src/ tests/",
     "lint:fix": "eslint --fix src/ tests/",
     "verify": "bash scripts/verify-build.sh",
-    "prepublishOnly": "npm run verify"
+    "prepublishOnly": "npm run verify",
+    "check:docs": "bun run scripts/check-docs-snippets.ts"
   },
   "peerDependencies": {
     "@nestjs/common": "^11",

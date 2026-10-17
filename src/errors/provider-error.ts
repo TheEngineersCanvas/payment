@@ -31,11 +31,13 @@ export class ProviderBadRequestError extends ProviderError {
 
 export class ProviderUnauthorizedError extends ProviderError {
   override readonly code = ErrorCode.PROVIDER_UNAUTHORIZED;
-  override readonly httpStatus = 401;
+  override readonly httpStatus: number;
   override readonly isRetryable = false;
 
-  constructor(message: string, options: PaymentErrorOptions = {}) {
-    super(message, { ...options, httpStatus: 401, isRetryable: false });
+  constructor(message: string, options: PaymentErrorOptions & { readonly httpStatus?: number } = {}) {
+    const status = options.httpStatus ?? 401;
+    super(message, { ...options, httpStatus: status, isRetryable: false });
+    this.httpStatus = status;
   }
 }
 

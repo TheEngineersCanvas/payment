@@ -65,4 +65,41 @@ describe("ConsoleLogger", () => {
 
     spy.mockRestore();
   });
+
+  it("redacts sensitive keys inside nested arrays (defensive: untyped callers)", () => {
+    const logger = new ConsoleLogger();
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    // LogContext only types scalars; JS callers and future spread-based call
+    // sites can still pass nested values, so redaction must cover them.
+    logger.info("test", {
+      items: [
+        { apiKey: "sk_live_abc123", name: "first" },
+        { nested: [{ secret: "shh" }] },
+      ],
+    } as unknown as Parameters<typeof logger.info>[1]);
+
+    const call = spy.mock.calls[0]?.[0] as string | undefined;
+    const parsed = JSON.parse(call!);
+    expect(parsed.items[0].apiKey).toBe("[REDACTED]");
+    expect(parsed.items[0].name).toBe("first");
+    expect(parsed.items[1].nested[0].secret).toBe("[REDACTED]");
+
+    spy.mockRestore();
+  });
+
+  it("keeps primitive array elements intact", () => {
+    const logger = new ConsoleLogger();
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    logger.info("test", {
+      reference: ["a", 1, true, null],
+    } as unknown as Parameters<typeof logger.info>[1]);
+
+    const call = spy.mock.calls[0]?.[0] as string | undefined;
+    const parsed = JSON.parse(call!);
+    expect(parsed.reference).toEqual(["a", 1, true, null]);
+
+    spy.mockRestore();
+  });
 });

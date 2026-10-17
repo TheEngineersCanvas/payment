@@ -92,10 +92,26 @@ export class WebhookRateLimitGuard implements CanActivate {
     if (this.buckets.size < MAX_BUCKETS) {
       return;
     }
+
     for (const [key, bucket] of this.buckets) {
       if (bucket.resetAt <= now) {
         this.buckets.delete(key);
       }
+    }
+
+    // Still at capacity: under a distributed flood, evict the buckets that
+    // expire soonest (the oldest windows) down to 90% so memory stays bounded.
+    if (this.buckets.size < MAX_BUCKETS) {
+      return;
+    }
+
+    const overflow = this.buckets.size - Math.floor(MAX_BUCKETS * 0.9);
+    const oldest = [...this.buckets.entries()]
+      .sort((a, b) => a[1].resetAt - b[1].resetAt)
+      .slice(0, overflow);
+
+    for (const [key] of oldest) {
+      this.buckets.delete(key);
     }
   }
 }

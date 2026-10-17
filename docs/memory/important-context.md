@@ -27,7 +27,7 @@
 
 1. **Secrets never logged.** Logger auto-redacts fields matching `secret|authorization|password|signature|api[_-]?key|card|pan|cvv`.
 2. **HMAC is constant-time.** Webhook verification uses `crypto.timingSafeEqual`, never `===`.
-3. **HTTPS only.** `HttpClient` rejects `http://` URLs at construction time.
+3. **HTTPS only, no redirects.** `HttpClient` rejects `http://` URLs when a request is sent, and a `3xx` response is surfaced as a non-retryable `ProviderError` instead of being followed (`redirect: "manual"`), so a downgrade or cross-origin redirect cannot occur.
 4. **Error messages are safe to return to users.** `PaymentError` subclasses have a generic `message`; details live in `meta` and `cause`.
 5. **Bachs webhook signing secret is separate from the API key.** Bachs signs with a per-endpoint `whsec_...` secret (HMAC-SHA256 over `"{timestamp}.{rawBody}"`). The adapter never falls back to the secret key; a missing webhook secret returns a validation error instead of silently failing verification.
 6. **Replay protection.** Bachs webhook deliveries outside a 300 s tolerance window (configurable via `options.webhookToleranceSeconds`) are rejected. `X-Bachs-Signature-V2` may carry several `v1=` values during secret rotation; any match is accepted.
