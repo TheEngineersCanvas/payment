@@ -1,6 +1,6 @@
 {
   "name": "@TheEngineersCanvas/payment",
-  "version": "0.1.0-RC14",
+  "version": "0.1.0-RC16",
   "description": "Provider-agnostic payment SDK: payments, refunds, payouts, products, subscriptions, billing customers, verified webhooks. Paystack and Bachs adapters included.",
   "types": "./dist/index.d.ts",
   "invariants": [

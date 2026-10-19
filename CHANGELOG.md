@@ -5,6 +5,78 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-RC16] — Unreleased
+
+Live Bachs sandbox validation, plus the defects it found.
+
+### Fixed
+
+- **XOF and XAF were sent at 1/100 of their value.** ISO 4217 calls them zero-decimal, but Bachs stores two decimals for every fiat currency: sending `"1234.56"` to XOF, XAF and USD is echoed back unchanged, and `"1000"` returns `"1000.00"` (verified against the sandbox on 2026-10-19). The zero-decimal set is now empty, with a round-trip regression test and `bun run sandbox:xof` for re-checking.
+- **`payments.list()` dropped the channel on Bachs.** List items send `payment_method` as `{ type, brand, last4 }` while retrieve sends `"NGN_CARD"`; the mapper reads both and degrades unknown shapes to `undefined` instead of throwing.
+- **The settlement lookup could be asked for a checkout id.** `GET /v1/payments/charges/{id}` returns `404` for a `chk_` id; the adapter now skips the lookup and falls back to the charge currency.
+- **Health checks swallowed their failure reason.** Both adapters log the code, status and message when a probe fails.
+- **The Next.js catalog-checkout example passed `amount` with `products`**, which the RC15 union rejects. Examples are now type-checked in CI (`tsconfig.examples.json`), so this class of drift fails the build.
+- **`createMockClient({ provider: "bachs" })` pointed at Paystack's host.** The recorded URLs now name the provider under test.
+
+### Added
+
+- **Live sandbox validation suite** — `tests/integration/bachs.spec.ts` (32 assertions) and `bun run test:sandbox`, skipped without `BACHS_SECRET_KEY`.
+- **Full lifecycle script** — `bun run sandbox:e2e`: initialize → verify → real hosted-checkout payment (Chromium + sandbox test card) → fetch → settlement-currency partial refund → payout destination → quote → payout → signed webhook → cleanup. 15/15 on 2026-10-19.
+- **Probe scripts** — `sandbox:probe` (contract questions), `sandbox:money` (per-currency precision), `sandbox:xof` (the exponent question).
+- **Webhook tooling** — `scripts/webhook-receiver.ts` verifies real deliveries with the SDK; three real captured payloads are committed as fixtures (bodies only — the endpoint secret is not).
+- **`docs/bachs-sandbox-validation.md`** — runbook: endpoint fields, commands, and what the run proved.
+- **Docs are now shipped in the tarball**, so the README's relative links resolve for an installed consumer.
+
+### Changed
+
+- The roadmap's Bachs half of the v1.0.0 gate is checked; Paystack test mode remains.
+
+## [0.1.0-RC15] — Unreleased
+
+Consumer-focused correctness pass: every finding from the "SaaS adopting the SDK"
+review, with the wire contracts re-verified against the vendors' published schemas.
+
+### Fixed
+
+- **Paystack transfers no longer fabricate the beneficiary.** `recipient` is a full object on Fetch Transfer and List Transfers (a number only on Create). `"[object Object]"` codes and `"unknown"` names are gone; `initiate` resolves the recipient via `GET /transferrecipient/{code}` (best effort, non-fatal).
+- **Paystack transfer/recipient timestamps use the documented field names.** Paystack uses `createdAt`/`updatedAt` (snake `transferred_at`); reading `created_at` produced `Invalid Date` for every transfer and recipient. Readers accept both spellings and never emit an invalid date.
+- **`refunds.fetch(id)` returns the real payment id.** Fetch/List Refunds return `transaction` as a numeric id while Create Refund returns an object; the mapper assumed the object shape and produced `paymentId: "undefined"`.
+- **Refunds are sized in the right currency.** `RefundRequest.amount` carries `Money` through the port; Bachs partial refunds are validated against the charge's **settlement** currency (read from `GET /v1/payments/charges/{charge_id}`) and Paystack forwards the `currency` it accepts. A cross-currency refund is refused locally instead of silently refunding the wrong amount.
+- **Provider business failures keep their own classification.** `mapMapperError` returns `ProviderError`/`VerificationError` unchanged instead of re-wrapping them as `Failed to parse …` with HTTP 502. `verify`/`fetch` rejections are now `VerificationError` (422, not retryable).
+- **Bachs payouts stop inventing recipient details.** `fetch` enriches the destination through `GET /v1/payouts/destinations/{id}` and exposes `fee`/`totalDebited`/`sourceCurrency` for reconciliation; the code-only stub is documented.
+- **Bachs channel restrictions are honoured or reported.** The "cannot restrict" warning was dead code (`"payment_method_types" in body` was always true), so an unmappable `channels` restriction was dropped silently.
+- **Bachs list pagination clamps `limit` to the provider maximum (100) before computing `offset`.** Requesting `perPage: 200` skipped records between pages. Applied to payments, payouts, subscriptions, customers, and products.
+- **Bank lists are complete and correctly labelled.** Paystack follows the `/bank` cursor (previously truncated at 100 with the cursor discarded) and drops deactivated institutions; Bachs requires a country for currencies it cannot map and returns `ValidationError` instead of stamping the requested currency onto another country's banks.
+- **`config.retry` and `config.http` are applied.** They were accepted and ignored; retry count/delay and client-wide timeout/base URL now reach the HTTP client, and invalid values throw `ConfigurationError`.
+- **`http://` base URLs are rejected at construction** (`ConfigurationError`) instead of throwing a `NetworkError` out of a `Result`-returning call at request time. `allowInsecureBaseUrl: true` opts a provider in for local stubs; `send()` reports an insecure URL as `err`.
+- **`MockHttpClient` no longer turns a full-URL stub into a catch-all.** The fallback pattern was split on every colon (`https://…` → `"https"`), matching every request.
+- **Paystack `refund.processing` normalises to `refund.initiated`** instead of surfacing as `payment.unknown`; webhook ids fall back to a content hash of the raw body instead of the literal string `"undefined"` (which collapsed dedupe), and refund/transfer events no longer fabricate their timestamp.
+- **Paystack `otp` transfers report `requiresAction`** rather than an indistinguishable plain `pending`.
+- **Transfer references are validated locally** (Paystack: 16-50 chars of `[a-z0-9-_]`), `accountReference` is forwarded for Kenya MPESA, and Paystack recipient types are derived from the currency (`nuban`/`ghipss`/`basa`/`mobile_money`) instead of being hard-coded to `nuban`.
+- **Three-decimal currencies are rejected by the Bachs converter** rather than sent at 10× too little.
+
+### Added
+
+- **`client.transfers.createQuote()` + `quoteId`** for cross-currency payouts (Bachs quotes), with `amount` XOR `quoteId` enforced locally.
+- **Payout destination kinds:** `CreateRecipientInput` accepts `type` (`bank_account`/`mobile_money`), `phoneNumber`, `mobileProvider`, `accountName`, `bankName`, `scheme`, `routingNumber`, `sortCode`.
+- **`TransferRecipient.status`** (`pending_review`/`approved`/`rejected`) so a new Bachs destination can be awaited instead of discovered as a rejected payout.
+- **`Payment.settlementAmount`**, **`Transfer.fee`/`totalDebited`/`sourceCurrency`**, **`RefundResult.providerStatus`** / **`Refund.providerStatus`**, **`ProviderCapabilities.supportsIdempotencyKey`**, **`ProviderConfig.allowInsecureBaseUrl`**, and an optional `country` on `listBankCodes`/`resolveAccount` for country-resolved bank lists.
+
+### Changed (breaking, pre-1.0)
+
+- **`PaymentRequest` is a discriminated union:** `amount` XOR `products`. A catalog checkout no longer carries an ignored amount.
+- **`Payment.amount` is optional.** A catalog checkout is provider-priced, so the payment returned by `initialize()` has no amount until it exists (verify/fetch/list/webhook).
+- **`InitiateTransferInput.amount` is optional**, required only when `quoteId` is absent.
+- **`VerificationError` is now 422 and non-retryable** (was 502/retryable) and is actually used.
+- `RefundRequest.amount` and the writes that reach providers were corrected; the internal port now takes `Money`.
+
+### Notes
+
+- Wire contracts re-verified against the Bachs OpenAPI document and the Paystack API reference; the shapes that had been hand-written incorrectly (transfer timestamps, refund `transaction`, transfer recipients) are now copied from the vendor samples.
+- Fixture provenance and the "no hand-idealised fixtures" rule are recorded in `tests/fixtures/README.md`.
+- Known gap unchanged: Bachs UGX/RWF are converted at two decimals per Bachs' schema, while ISO 4217 says zero (technical debt #21, needs one sandbox check).
+- Tests: **373 passing** (was 342).
+
 ## [0.1.0-RC14] — Unreleased
 
 ### Fixed
