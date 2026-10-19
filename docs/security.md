@@ -91,10 +91,10 @@ The parsed `WebhookEvent.id` is exposed as `eventId` on the emitted `webhook.rec
 
 ## Transport Security
 
-- All provider HTTP traffic uses HTTPS. The `HttpClient` rejects `http://` URLs at the boundary.
+- All provider HTTP traffic uses HTTPS. `createPaymentClient` rejects an `http://` base URL at construction, and the `HttpClient` additionally reports one as an error at the boundary. A local stub can opt in per provider with `allowInsecureBaseUrl: true`; nothing else can.
 - **Redirects are not followed.** A `3xx` response becomes a non-retryable `ProviderError` naming the status. Following a redirect could reach an `http://` target (breaking the HTTPS-only rule) or a different origin; API endpoints have no legitimate reason to redirect.
 - **`Retry-After` is honoured and bounded.** On `429`/`5xx` the retry delay comes from the provider header (delta-seconds or HTTP-date), capped at 10 seconds so a hostile value cannot stall the caller. Without the header a jittered base delay (500 ms + up to 250 ms) is used to avoid retry storms.
-- **Mutating requests are never retried automatically** — only `GET`/`HEAD`, and only once. `idempotencyKey` is the mechanism for safe mutation retries.
+- **Mutating requests are never retried automatically** — only `GET`/`HEAD`, by default once (`retry.maxRetries`). Retry safety for writes is provider-dependent and documented per provider: Bachs honours an `Idempotency-Key` header, Paystack documents none, so a retried Paystack refund or transfer can repeat. Check `providers.capabilities(id).supportsIdempotencyKey` and reconcile before retrying.
 - Certificate validation is delegated to the runtime (Node 18+/Bun).
 
 ## Sensitive Data in Errors

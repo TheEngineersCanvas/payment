@@ -211,6 +211,43 @@ client.events.on("payment.succeeded", async (event) => {
 
 Multiple subscribers, single event source — no duplicate logic across webhook handlers.
 
+## Upgrading to RC15
+
+Four changes are breaking by design, taken before 1.0 while there are no
+external consumers:
+
+1. **`PaymentRequest` is a discriminated union.** `amount` and `products` are
+   mutually exclusive, and `Payment.amount` is optional — a catalog checkout is
+   priced by the provider, so the `Payment` returned by `initialize()` has no
+   amount until you `verify()`/`fetch()` it or read the webhook.
+
+   ```ts
+   // before
+   client.payments.initialize({ amount: Money(...), products: [...], reference, customer });
+   // after — one or the other
+   client.payments.initialize({ products: [...], reference, customer });
+   ```
+
+2. **`InitiateTransferInput.amount` is optional**, required only when `quoteId`
+   is absent. Use `client.transfers.createQuote()` for a cross-currency payout.
+
+3. **`VerificationError` is 422 and non-retryable** (was 502/retryable), and is
+   now raised by `verify()`/`fetch()` when the provider rejects the reference.
+
+4. **An `http://` base URL throws `ConfigurationError` at construction.** Set
+   `allowInsecureBaseUrl: true` on that provider for local stubs only.
+
+Behaviour changes that need no code change but are worth knowing:
+
+- Refund `amount` is carried as `Money` end to end; a partial refund must use
+  the charge's **settlement** currency (Bachs rejects it otherwise, and the SDK
+  now refuses locally).
+- Paystack payout references must be 16-50 characters of `[a-z0-9-_]`; the SDK
+  validates before sending.
+- `config.retry` and `config.http` now take effect, and invalid values throw.
+- Provider business failures keep their own error class instead of being
+  reported as parse failures.
+
 ## Testing with Mocks
 
 `@TheEngineersCanvas/payment` ships `MockHttpClient` and `createMockClient()` for

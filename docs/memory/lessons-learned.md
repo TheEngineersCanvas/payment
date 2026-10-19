@@ -133,3 +133,39 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 **Resolution:** Crypto payout destinations and charges surface as explicit parse/validation errors naming the field, the limitation is documented in `docs/bachs-guide.md`, and it is tracked as technical debt rather than approximated. Where a secondary field (fees) could be crypto-denominated, the fee is dropped with a comment instead of failing the whole payment.
 
 **Prevention:** At a domain boundary, prefer a clear failure over a lossy cast. Document the gap in the integration guide and technical debt so the product decision (extend the domain vs. stay unsupported) is explicit rather than accidental.
+
+---
+
+## LL-011: A fixture written from memory is a bug waiting to ship
+
+**Problem:** Three defects shipped green through CI and were only found by a consumer-side review: every Paystack transfer and recipient carried `Invalid Date` (the code read `created_at`/`updated_at`; Paystack sends `createdAt`/`updatedAt`), `refunds.fetch()` returned `paymentId: "undefined"` (Fetch Refund returns `transaction` as a number while Create Refund returns an object), and every transfer `recipient` was `"[object Object]"` (fetch/list embed the recipient object; create returns an id). In each case the unit test, the contract test, and the fixture all agreed with the *code* rather than with the provider.
+
+**Root Cause:** Fixtures were hand-written to match what the mapper expected. A test that restates the mapper's assumption cannot detect that the assumption is wrong, and the provider's own documentation was never treated as the executable source of truth.
+
+**Resolution:** Every Paystack fixture and mapper was re-derived from the published samples (`https://paystack.com/docs/api/transfer/`, `/refund/`, `/miscellaneous/`) and the Bachs OpenAPI document. `tests/fixtures/README.md` records the provenance of each fixture and the rule: fixtures are copied from a vendor document or a recorded capture, never idealised. Testing was extended to the class rather than the instance (`assertValidDates` on every mapped date, the fetch-refund fixture separated from the create-refund fixture).
+
+**Prevention:** Treat the vendor's machine-readable contract as the source of truth (LL-009), and make fixture provenance reviewable. When a mapping bug is found, fix the fixture first and watch the test fail — if it does not fail, the test was asserting the bug.
+
+---
+
+## LL-012: Never re-wrap a typed business error in a generic infrastructure error
+
+**Problem:** Both adapters wrapped *any* exception raised while mapping a provider response as `ProviderError(…, httpStatus: 502, "Failed to parse …")`. The mappers deliberately raise typed errors for provider business outcomes, so `payments.verify("unknown-ref")` told the caller a gateway was broken (502, code `PROVIDER`) when Paystack had answered correctly and declined the reference. Consumers branching on `code`/`category`/`httpStatus` — and alerting on 5xx — were misled in the same direction.
+
+**Root Cause:** A `catch` around the whole mapping pipeline was the shortest way to keep the `Result` contract, and "wrap everything" was not distinguished from "classify". `VerificationError` existed in the public barrel for exactly this case and had never been used.
+
+**Resolution:** `mapMapperError` passes `ProviderError`/`VerificationError` through untouched and wraps only genuine shape failures; `VerificationError` is raised for verify/fetch rejections with 422/non-retryable defaults; the Bachs subscription client's mapping moved inside the same classifier (it previously escaped the `Result` contract as a promise rejection).
+
+**Prevention:** In any boundary `catch`, ask "does this error already carry a classification the caller needs?" Typed errors are payload, not noise. When a public error class ships, either use it or delete it — an unused exported class is a design gap (see `VerificationError`).
+
+---
+
+## LL-013: The provider's documentation is not the provider's behaviour
+
+**Problem:** The SDK treated XOF and XAF as zero-decimal because ISO 4217 says so, and the Bachs guide said "decimal string at the currency's precision". A live sandbox run showed Bachs stores two decimals for every fiat currency: sending `"1234.56"` to XOF, XAF and USD returns `"1234.56"`, and `"1000"` returns `"1000.00"`. Every XOF/XAF amount the SDK sent was 1/100 of the intended value — a silent 100× undercharge on two live currencies.
+
+**Root Cause:** Three sources were treated as interchangeable: the ISO standard, the provider's prose, and the provider's actual storage. They disagreed, and nothing in the test suite could see the disagreement because every fixture was hand-written from the same assumption.
+
+**Resolution:** `ZERO_DECIMAL_CURRENCIES` is empty, with a comment naming the probe that established it, a round-trip regression test, and `bun run sandbox:xof` to re-check after any provider change. The same run also corrected the record on settlement-currency refunds (a USD 20.00 checkout charges as NGN 28,984.85 and refunds in USD) and on webhook payloads, which are not the REST payloads (`charge_id`, uppercase `status`, `"None"` amounts).
+
+**Prevention:** For any value that crosses a provider boundary, the question is not "what does the standard say" but "what does this provider store". Run the probe scripts in `docs/bachs-sandbox-validation.md` when integrating a currency, and treat a provider's own dashboard/API response as the contract of record.

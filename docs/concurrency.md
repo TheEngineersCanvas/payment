@@ -68,7 +68,7 @@ client.payments.initialize({
 });
 ```
 
-The provider (Paystack) guarantees at-most-once processing per reference. The SDK passes the reference through unchanged.
+Paystack rejects a second *initialize* that reuses a reference for a different amount, and its transfers deduplicate on `reference`. Refunds have no reference-based dedupe on Paystack, so a retried refund can refund twice; Bachs deduplicates refunds by `idempotency_key`. The SDK passes references and keys through unchanged and never invents them.
 
 ## Webhook Race Conditions
 
@@ -100,4 +100,4 @@ Multiple `client.payments.verify()` calls are safe. Each uses independent HTTP r
 
 Multiple `client.webhooks.receive()` calls are safe. Each verifies its own signature independently.
 
-Multiple `client.refunds.create()` calls are safe. The provider API enforces idempotency per payment.
+Multiple `client.refunds.create()` calls reach the provider independently. Dedupe is provider-dependent: Bachs accepts at most one non-failed refund per charge and honours `idempotencyKey`; Paystack has no idempotency key on refunds, so serialise refund attempts per payment and reconcile with `refunds.fetch()` / a refunds list before retrying.

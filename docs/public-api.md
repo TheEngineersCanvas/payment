@@ -24,7 +24,8 @@ const client = createPaymentClient({
 | `providers` | `Record<Provider, ProviderConfig>` | Yes | Provider configurations keyed by provider name |
 | `defaultProvider` | `Provider` | No | Default provider for operations. First configured provider if omitted |
 | `logging` | `{ level: "debug" \| "info" \| "warn" \| "error" }` | No | Enables console logging at the given level |
-| `http` | `HttpClientConfig` | No | Global HTTP client configuration |
+| `http` | `HttpClientConfig` | No | Client-wide defaults: `timeoutMs` and `baseUrl` (a provider's own value wins) |
+| `retry` | `RetryConfig` | No | `maxRetries` (default 1, idempotent requests only) and `delayMs` (base retry delay, default 500 ms plus jitter). Invalid values throw `ConfigurationError` |
 | `eventBus` | `EventBus` | No | Custom event bus implementation |
 | `clock` | `Clock` | No | Custom clock (for testing) |
 | `idGenerator` | `IdGenerator` | No | Custom ID generator (for testing) |
@@ -38,8 +39,9 @@ const client = createPaymentClient({
 | `secretKey` | `string` | Yes | Provider secret/API key |
 | `publicKey` | `string` | No | Provider public key (if needed) |
 | `webhookSecret` | `string` | No | Webhook signing secret. Defaults to `secretKey` |
-| `baseUrl` | `string` | No | Override base URL (e.g., sandbox) |
-| `timeoutMs` | `number` | No | Request timeout in ms (default: 30000) |
+| `baseUrl` | `string` | No | Override base URL (e.g., sandbox). Must be `https://` unless the next field opts in |
+| `allowInsecureBaseUrl` | `boolean` | No | Allow an `http://` base URL for local stubs and test harnesses. Off by default: an insecure URL throws `ConfigurationError` at construction |
+| `timeoutMs` | `number` | No | Request timeout in ms (default: 30000, or `http.timeoutMs`) |
 | `enabled` | `boolean` | No | Enable/disable provider (default: true) |
 
 ### fromEnv()
@@ -71,7 +73,7 @@ const client = createPaymentClient.fromEnv();
 |----------|------|-------------|
 | `payments` | `PaymentService` | Initialize, verify, fetch, list payments |
 | `refunds` | `RefundService` | Create and fetch refunds |
-| `transfers` | `TransferService` | List bank codes, resolve accounts, create recipients, initiate/fetch/list transfers |
+| `transfers` | `TransferService` | List bank codes, resolve accounts, create recipients, quote cross-currency payouts, initiate/fetch/list transfers |
 | `products` | `ProductService` | Catalog: create, read, update, archive products |
 | `subscriptions` | `SubscriptionService` | List, inspect, change, and cancel subscriptions |
 | `customers` | `CustomerService` | Billing customers and hosted portal sessions |
@@ -232,23 +234,28 @@ Returns the current `Refund` status. Requires provider support.
 
 ```ts
 interface TransferService {
-  listBankCodes(currency: Currency): Promise<Result<ReadonlyArray<BankCode>, PaymentError>>;
-  resolveAccount(input: { accountNumber: string; bankCode: string; currency: Currency }): Promise<Result<ResolveAccountResult, PaymentError>>;
+  listBankCodes(currency: Currency, options?: { country?: string }): Promise<Result<ReadonlyArray<BankCode>, PaymentError>>;
+  resolveAccount(input: { accountNumber: string; bankCode: string; currency: Currency; country?: string }): Promise<Result<ResolveAccountResult, PaymentError>>;
   createRecipient(input: CreateRecipientInput): Promise<Result<TransferRecipient, PaymentError>>;
+  createQuote(input: TransferQuoteInput): Promise<Result<TransferQuote, PaymentError>>;
   initiate(input: InitiateTransferInput): Promise<Result<Transfer, PaymentError>>;
   fetch(id: string): Promise<Result<Transfer, PaymentError>>;
   list(query: ListQuery): Promise<Result<Page<Transfer>, PaymentError>>;
 }
 ```
 
-### listBankCodes(currency)
+### listBankCodes(currency, options?)
 
 ```ts
 const result = await client.transfers.listBankCodes(Currency("NGN"));
 // returns BankCode[]: [{ code: "044", name: "Access Bank", currency: "NGN" }, ...]
+
+// Bachs resolves banks by country and falls back to the platform's own country,
+// so a currency it does not map needs an explicit one:
+const gb = await client.transfers.listBankCodes(Currency("GBP"), { country: "GB" });
 ```
 
-Requires `ProviderCapabilities.supportsTransfers` to be true and the currency to be in `supportedTransferCurrencies`.
+Requires `ProviderCapabilities.supportsTransfers` to be true and the currency to be in `supportedTransferCurrencies`. Paystack pages the full bank list (cursor) and drops deactivated institutions; Bachs fails locally with `ValidationError` when neither the currency nor `country` identifies one, rather than mislabelling another country's banks.
 
 ### resolveAccount(input)
 
@@ -279,14 +286,29 @@ const result = await client.transfers.createRecipient({
 const result = await client.transfers.initiate({
   amount: Money({ amount: 1000000, currency: "NGN" }),
   recipientCode: "RCP_abc123",
-  reference: "payout-001",
+  reference: "payout_2026_10_17_0012", // Paystack: 16-50 chars of [a-z0-9-_]
   reason: "Monthly payout",
   currency: Currency("NGN"),
 });
 // returns Transfer with status
+
+// Cross-currency payout (Bachs): quote first, then send quoteId and no amount.
+const quote = await client.transfers.createQuote({
+  fromCurrency: Currency("USD"),
+  toCurrency: Currency("NGN"),
+  amount: Money({ amount: 10000, currency: "USD" }),
+});
+if (quote.ok) {
+  await client.transfers.initiate({
+    quoteId: quote.value.id,
+    recipientCode: "pd_7Kq2mNv4XbR9dLc0",
+    reference: "payout_2026_10_17_0013",
+    currency: Currency("NGN"),
+  });
+}
 ```
 
-Emits `transfer.initiated` (pending/processing) or `transfer.failed` events. Accepts `correlationId` and `idempotencyKey`.
+Emits `transfer.initiated` (pending/processing) or `transfer.failed` events. Accepts `correlationId` and `idempotencyKey`. The returned `Transfer` carries the recipient when the provider payload or a destination lookup can resolve it, plus `fee`/`totalDebited`/`sourceCurrency` when the provider reports them.
 
 ### fetch(id)
 
@@ -370,9 +392,12 @@ interface Payment {
   readonly id?: string;
   readonly providerId: Provider;
   readonly reference: PaymentReference;
-  readonly amount: Money;
+  /** Absent while a catalog checkout is still open: the provider prices the cart. */
+  readonly amount?: Money;
   readonly fees?: Money;
   readonly netAmount?: Money;
+  /** The settlement side of the payment, where the provider publishes it (Bachs). */
+  readonly settlementAmount?: Money;
   readonly status: PaymentStatus;
   readonly customer: Customer;
   readonly authorizationUrl?: string;
@@ -390,6 +415,7 @@ interface Payment {
 `id` is the provider-assigned numeric ID. It is `undefined` after `initialize()` and only populated by `verify()` / `fetch()`. Use `reference` as the stable lifecycle lookup key.
 
 - `fees` and `netAmount` are the provider-charged fee and net settlement amount (`amount - fees`). Available from `verify()` / `fetch()` / `list()` for successful transactions; `undefined` after `initialize()` and for non-successful statuses.
+- `amount` is `undefined` on the `Payment` returned by `initialize()` for a catalog checkout (`products`), because the total is provider-priced. Read it from `verify()`/`fetch()`/`list()` or the webhook payload. Partial refunds are sized in `settlementAmount.currency` when the provider converts the charge (Bachs adaptive pricing).
 - `accessCode` is the provider-issued access code (e.g., Paystack `access_code`). Available after `initialize()`; `undefined` for verified/fetched transactions.
 
 ### PaymentStatus
@@ -407,19 +433,32 @@ type PaymentStatus =
 ### PaymentRequest
 
 ```ts
-interface PaymentRequest {
-  readonly amount: Money;
-  readonly customer: CustomerReference;
-  readonly reference: PaymentReference;
-  /** Catalog cart. Required to start a subscription on Bachs; `amount` is then ignored. */
-  readonly products?: ReadonlyArray<PaymentRequestItem>;
-  readonly callbackUrl?: string;
-  readonly channels?: ReadonlyArray<PaymentChannel>;
-  readonly metadata?: Metadata;
-  readonly expiresAt?: Date;
-  readonly idempotencyKey?: string;
-  readonly correlationId?: string;
-}
+type PaymentRequest =
+  | {
+      readonly amount: Money;
+      readonly products?: undefined;
+      readonly customer: CustomerReference;
+      readonly reference: PaymentReference;
+      readonly callbackUrl?: string;
+      readonly channels?: ReadonlyArray<PaymentChannel>;
+      readonly metadata?: Metadata;
+      readonly expiresAt?: Date;
+      readonly idempotencyKey?: string;
+      readonly correlationId?: string;
+    }
+  | {
+      /** Catalog cart. Required to start a subscription on Bachs. */
+      readonly products: ReadonlyArray<PaymentRequestItem>;
+      readonly amount?: undefined;
+      readonly customer: CustomerReference;
+      readonly reference: PaymentReference;
+      readonly callbackUrl?: string;
+      readonly channels?: ReadonlyArray<PaymentChannel>;
+      readonly metadata?: Metadata;
+      readonly expiresAt?: Date;
+      readonly idempotencyKey?: string;
+      readonly correlationId?: string;
+    };
 
 interface PaymentRequestItem {
   readonly productId: string;
@@ -448,6 +487,8 @@ interface Refund {
   readonly amount: Money;
   readonly reason: string;
   readonly status: RefundStatus;
+  /** The provider's own status when `RefundStatus` cannot express it. */
+  readonly providerStatus?: string;
   readonly initiatedAt: Date;
   readonly completedAt?: Date;
   readonly failureReason?: string;
@@ -745,6 +786,8 @@ interface ProviderCapabilities {
   readonly supportsPartialRefund: boolean;
   readonly supportsWebhooks: boolean;
   readonly supportsTransfers: boolean;
+  /** `true` when the provider documents an `Idempotency-Key` on writes (Bachs). */
+  readonly supportsIdempotencyKey?: boolean;
   readonly maxAmount?: Money;
   readonly supportedCurrencies: ReadonlyArray<Currency>;
   readonly supportedChannels: ReadonlyArray<PaymentChannel>;
@@ -773,6 +816,8 @@ interface RefundResult {
   readonly paymentId: string;
   readonly amount: Money;
   readonly status: "pending" | "processing" | "succeeded" | "failed";
+  /** The provider's own status when the four-state union cannot express it. */
+  readonly providerStatus?: string;
   readonly reason: string;
   readonly reference: string;
   readonly createdAt: Date;
@@ -786,7 +831,12 @@ interface RefundResult {
 interface WebhookInput {
   readonly provider?: string;
   readonly rawBody: string | Uint8Array;
-  readonly signature: string;
+  /**
+   * Optional single-value signature. Providers read their own headers; this is
+   * a fallback for callers that already extracted the value (Paystack). Bachs
+   * needs the header pair and ignores it.
+   */
+  readonly signature?: string;
   readonly headers?: Readonly<Record<string, string | readonly string[] | undefined>>;
 }
 ```
@@ -811,12 +861,18 @@ interface RefundCreateInput {
 interface Transfer {
   readonly id: string;
   readonly providerId: Provider;
+  /** Amount delivered to the destination. */
   readonly amount: Money;
   readonly recipient: TransferRecipient;
   readonly status: TransferStatus;
   readonly reference: string;
   readonly reason?: string;
   readonly transferCode?: string; // provider transfer code (e.g. Paystack TRF_...)
+  readonly fee?: Money;
+  /** Gross amount debited from the balance, when the provider reports it. */
+  readonly totalDebited?: Money;
+  /** Currency the balance was debited in (differs from `amount.currency` cross-currency). */
+  readonly sourceCurrency?: Currency;
   readonly createdAt: Date;
   readonly completedAt?: Date;
   readonly failureReason?: string;
@@ -824,11 +880,15 @@ interface Transfer {
 }
 ```
 
+`fee` and `totalDebited` are in `sourceCurrency`; `amount` is in the destination
+currency. They only add up (`totalDebited === amount + fee`) for a same-currency
+payout.
+
 ### TransferStatus
 
 ```ts
 type TransferStatus =
-  | { readonly kind: "pending" }
+  | { readonly kind: "pending"; readonly requiresAction?: boolean }
   | { readonly kind: "processing" }
   | { readonly kind: "succeeded"; readonly settledAt: Date }
   | { readonly kind: "failed"; readonly reason: string; readonly failedAt: Date }
@@ -836,6 +896,11 @@ type TransferStatus =
 ```
 
 `isFinalTransferStatus(status)` returns `true` for `succeeded`, `failed`, and `reversed`.
+
+`pending.requiresAction` is set when the provider is waiting on the merchant
+before the payout can proceed (Paystack's `otp` state). There is no
+finalize-transfer call in the SDK, so handle it in the Paystack dashboard or via
+that provider's own tooling.
 
 ### TransferRecipient
 
@@ -846,10 +911,18 @@ interface TransferRecipient {
   readonly accountNumber: string;
   readonly bankCode: string;
   readonly currency: Currency;
+  /** Provider review state where one exists (Bachs gates new destinations on approval). */
+  readonly status?: "pending_review" | "approved" | "rejected";
   readonly createdAt: Date;
   readonly metadata: Metadata;
 }
 ```
+
+When a provider response carries only the destination id (Paystack's create
+response, a Bachs payout list), the detail fields are the literal `"unknown"` and
+only `code` is trustworthy. Fetch the recipient by code, or keep the object
+returned when you created it — payouts are enriched with a destination lookup
+where the provider supports one.
 
 ### BankCode
 
@@ -869,24 +942,74 @@ interface CreateRecipientInput {
   readonly accountNumber: string;
   readonly bankCode: string;
   readonly currency: Currency;
+  /** Defaults to `"bank_account"`; `"mobile_money"` needs `phoneNumber`. */
+  readonly type?: "bank_account" | "mobile_money";
+  readonly phoneNumber?: string;
+  readonly mobileProvider?: string;
+  readonly accountName?: string;
+  readonly bankName?: string;
+  readonly scheme?: string;
+  readonly routingNumber?: string;
+  readonly sortCode?: string;
   readonly metadata?: Metadata;
 }
 ```
+
+Crypto destinations are not representable (`Currency` is ISO 4217), so they are
+rejected rather than approximated. Paystack derives its country-specific
+recipient type from the currency (`nuban`/`ghipss`/`basa`/`mobile_money`) and
+fails locally for a pair it cannot express; Bachs takes the kind and the phone
+number directly.
 
 ### InitiateTransferInput
 
 ```ts
 interface InitiateTransferInput {
-  readonly amount: Money;
+  /** Exactly one of `amount` and `quoteId` (a quote fixes both sides). */
+  readonly amount?: Money;
   readonly recipientCode: string;
   readonly reference: string;
   readonly reason?: string;
   readonly currency: Currency;
+  /** From `transfers.createQuote()`; providers without it answer `UnsupportedProviderError`. */
+  readonly quoteId?: string;
+  /** Account-number rails (Paystack: Kenya MPESA requires it). */
+  readonly accountReference?: string;
   readonly correlationId?: string;
   readonly idempotencyKey?: string;
   readonly metadata?: Metadata;
 }
 ```
+
+`amount` XOR `quoteId` is enforced locally with `ValidationError` before any
+request. Paystack requires `reference` to be 16-50 characters of lowercase
+letters, digits, `-` or `_`; the SDK validates that locally and refuses the call
+otherwise. Bachs limits it to 128 characters.
+
+### TransferQuote / TransferQuoteInput
+
+```ts
+interface TransferQuoteInput {
+  readonly fromCurrency: Currency;
+  readonly toCurrency: Currency;
+  readonly amount: Money;      // in fromCurrency
+}
+
+interface TransferQuote {
+  readonly id: string;
+  readonly providerId: Provider;
+  readonly fromCurrency: Currency;
+  readonly toCurrency: Currency;
+  readonly fromAmount: Money;
+  readonly toAmount: Money;
+  readonly exchangeRate: string;
+  readonly expiresAt?: Date;
+}
+```
+
+`client.transfers.createQuote(input)` locks the rate for a cross-currency
+payout (Bachs `POST /v1/payouts/quotes`). Pass the returned `id` as `quoteId` to
+`initiate()` and omit `amount`.
 
 ### ResolveAccountResult
 

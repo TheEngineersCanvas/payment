@@ -22,7 +22,14 @@ Break any of these and the integration is wrong, even if it compiles:
    never `JSON.parse` and re-serialise — bytes change and every signature fails.
 6. **References and idempotency keys are app-owned.** The SDK never generates a payment
    reference. Make references unique per business operation and pass `idempotencyKey` on
-   create/refund/payout calls so retries are safe.
+   create/refund/payout calls — but note that **retry safety is provider-dependent**: Bachs
+   documents an `Idempotency-Key` header (and per-refund key), Paystack documents none, so a
+   retried Paystack write can repeat. Check `client.providers.capabilities(id).supportsIdempotencyKey`,
+   and on Paystack reconcile (`payments.fetch`, a refunds lookup) before retrying an uncertain write.
+7. **A catalog checkout has no known amount yet.** When you pass `products`, the provider prices the
+   cart, so the `Payment` returned by `initialize()` has no `amount`. Read it from `verify()` /
+   `fetch()` / `list()` or the webhook payload. `amount` and `products` are mutually exclusive in
+   `PaymentRequest`; combining them does not compile.
 
 ## 1. Setup
 
@@ -48,7 +55,12 @@ const client = createPaymentClient({
 - `createPaymentClient.fromEnv()` builds the same thing from environment variables (see the
   README table). Use it when the deployment already has the variables.
 - Provider config: `secretKey` (required), `webhookSecret`, `baseUrl` (override), `timeoutMs`,
-  `enabled`, `options`. Bachs also reads `options.webhookToleranceSeconds` (default 300).
+  `enabled`, `options`, and `allowInsecureBaseUrl` (local stubs only: an `http://` base URL is
+  rejected at construction otherwise). Bachs also reads `options.webhookToleranceSeconds` (default 300).
+- Client-wide `http.timeoutMs` / `http.baseUrl` are fallbacks; a provider's own value wins.
+  `retry.maxRetries` (default 1) and `retry.delayMs` (default 500 ms + jitter) apply to `GET`/`HEAD`
+  only — mutating calls are never retried automatically. Invalid values throw `ConfigurationError`
+  instead of being ignored.
 - **Bachs secret keys must match the host.** `sk_sandbox_` → `sandbox-api.bachs.io`,
   `sk_live_` → `api.bachs.io`; the adapter picks the host from the key unless `baseUrl` is set.
 - For tests, `createMockClient()` returns `{ client, http }` with no network (section 12).
@@ -226,8 +238,17 @@ if (refund.ok && refund.value.status.kind === "pending") {
 - Bachs refunds are **asynchronous** and limited to **one non-failed refund per charge**. A
   partial refund forecloses the rest; a failed refund releases the charge again. The adapter
   checks `is_refundable` before creating anything.
-- Refunds return to the customer's original rail; the SDK reports amounts in the charge currency.
-- `client.refunds.fetch(id)` works on both providers.
+- A partial refund is sized in the **settlement** currency, which is not always the charge
+  currency (Bachs adaptive pricing converts some charges). Pass `Money` with the right currency:
+  the adapter validates it against the charge and returns a `ValidationError` locally instead of
+  sizing a refund in the wrong currency. `Payment.settlementAmount` carries the settlement side
+  where the provider publishes it (list items).
+- Refunds return to the customer's original rail. `client.refunds.fetch(id)` works on both providers.
+- Paystack refunds can sit in `needs-attention`, which means the merchant must supply the
+  customer's bank details before the money moves. The SDK reports it as `status: "pending"` with
+  `providerStatus: "needs-attention"` — do not treat it as progress or as a failure.
+- `idempotencyKey` on a refund is honoured by Bachs (per-refund key). Paystack has no refund
+  idempotency, so serialise refund attempts per payment.
 
 ## 5. Payouts (the transfers API)
 
@@ -248,7 +269,20 @@ const payout = await client.transfers.initiate({
 - Bachs calls these **payouts**; the SDK exposes them through `client.transfers` because that is
   the same concept as Paystack's transfers.
 - New Bachs destinations start in `pending_review` and are not payable until approved in the
-  dashboard — `createRecipient` succeeding does not mean money can move yet.
+  dashboard — `createRecipient` succeeding does not mean money can move yet. The created
+  recipient carries `status` (`"pending_review" | "approved" | "rejected"`), so wait for
+  `"approved"` instead of discovering it when a payout is rejected.
+- Paystack requires the payout `reference` to be 16-50 characters of `[a-z0-9-_]`; the SDK
+  validates it locally and refuses the call otherwise. Kenya MPESA payouts need
+  `accountReference`.
+- **Cross-currency payouts (Bachs):** quote first —
+  `client.transfers.createQuote({ fromCurrency, toCurrency, amount })` — then
+  `initiate({ quoteId, recipientCode, reference, currency })` with no `amount`. Passing both
+  `amount` and `quoteId`, or neither, throws `ValidationError`.
+- A payout the provider reports as `pending` with `requiresAction: true` is waiting on **you**
+  (Paystack `otp`): finalize it in the provider dashboard.
+- `Transfer.fee` / `totalDebited` (in `sourceCurrency`) and `amount` (destination currency) are the
+  figures to reconcile against on Bachs.
 - Crypto destinations (`USDT_TRC20`, …) are unsupported: they are not ISO-4217 currencies and
   fail validation deliberately.
 - Also available: `listBankCodes(currency)`, `resolveAccount({ accountNumber, bankCode, currency })`,
@@ -352,14 +386,20 @@ if (session.ok) redirect(session.value.url);
 | `ProviderRateLimitError` (429) | rate limited | yes, after `Retry-After` |
 | `ProviderUnavailableError` (502) | provider 5xx | yes |
 | `NetworkError` (502) / `TimeoutError` (504) | transport | yes |
+| `VerificationError` (422) | the provider answered a verify/fetch with a rejection (unknown reference) | no |
 | `WebhookValidationError` (401) | bad signature/body | n/a |
 | `UnsupportedProviderError` (501) | capability missing on this provider | no — change provider |
+| `RefundError` (422) | the provider refused the refund itself (not refundable, already refunded) | no |
+| `InternalError` (500) | the provider cannot serve the call at all (e.g. fetch refund unsupported) | no |
+| `ProviderError` (502) | unclassified provider failure, or a response that did not match its documented shape | reconcile before retrying |
 | `ValidationError` / `ConfigurationError` | **thrown** programmer errors | no |
 
 Useful fields on every error: `code` (`ErrorCode.*`), `category` (`ErrorCategory.*`), `httpStatus`,
 `isRetryable`, `provider`, `providerCode`, `correlationId`, `meta`. Messages are safe to show users.
-The HTTP client retries `GET`/`HEAD` once (500 ms) on retryable errors; **mutating calls are never
-retried automatically** — that is what `idempotencyKey` is for.
+The HTTP client retries `GET`/`HEAD` (`retry.maxRetries`, default once) with a jittered delay that
+honours a provider `Retry-After`; **mutating calls are never retried automatically**. Whether a
+manual retry is safe depends on the provider: `supportsIdempotencyKey` is `true` for Bachs and
+`false` for Paystack.
 
 Treat `ProviderUnavailableError` and 5xx on an uncertain write as "unknown", not "failed":
 reconcile (fetch by reference/id) before retrying.
@@ -381,7 +421,12 @@ expect(result.ok).toBe(true);
 
 - `http.getRequests()` exposes every request for assertions (URL, method, body).
 - `http.on()` is fluent (`http.on(a).on(b)`) and `http.reset()` clears both stubbed responses and recorded requests.
-- **Stub exact URLs for non-GET calls.** Matching tries the full method+URL first, then falls back to the first stub whose pattern is a *substring* of the request URL — and the fallback ignores the method. Register full URLs for POST/PATCH/DELETE and use patterns only for query-carrying GETs (a bare `/v1/products` stub would otherwise satisfy both `POST /v1/products` and `GET /v1/products/…`).
+- **Bachs webhook payloads are not REST payloads.** The charge is under
+  `payload.charge_id` (there is no `payment_id`), `payload.status` is uppercase
+  (`"SUCCEEDED"`), and `payload.settlement_amount` can be the literal string
+  `"None"`. Read the id and status you need; do not feed webhook amounts into
+  money parsing.
+- **Stub exact URLs for non-GET calls.** Matching tries the full method+URL first, then falls back to the **first** stub (in registration order) whose pattern is a *substring* of the request URL; the fallback ignores the method. That means a prefix stub shadows everything after it, so register the most specific stubs first and use full URLs for POST/PATCH/DELETE (a bare `/v1/products` stub would otherwise satisfy both `POST /v1/products` and `GET /v1/products/…`).
 - A response `>= 400` becomes a `ProviderError` with that status, so error paths are testable.
 - Webhooks: sign a body yourself with `crypto.createHmac` and call `client.webhooks.receive(...)`.
 - The repo's own fixtures live in `tests/fixtures/bachs-*.json` and `tests/fixtures/paystack-*.json`
@@ -413,7 +458,10 @@ and `client.providers.capabilities(id)` let you branch up front if you prefer.
 - [ ] Webhook route reads the raw body and returns 2xx quickly; events deduped by `event.id`.
 - [ ] Bachs `webhookSecret` set (`whsec_...`) — verification fails without it.
 - [ ] `success_url`/`cancel_url` publicly reachable (no `localhost` on Bachs, sandbox included).
-- [ ] Subscription checkout uses `products`, not a raw amount.
+- [ ] Subscription checkout passes `products` and never reads `Payment.amount` from `initialize()`.
+- [ ] Partial refunds are sized in the settlement currency, and `needs-attention` refunds are surfaced to an operator.
+- [ ] Paystack payout references are 16-50 chars of `[a-z0-9-_]`.
+- [ ] Cross-currency payouts quote first and send `quoteId` without `amount`.
 - [ ] `subscriptions.update` sends exactly one intent.
 - [ ] Portal URLs minted per request and never logged or cached.
 - [ ] Bachs sandbox keys not pointed at production and vice versa.

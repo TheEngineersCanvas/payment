@@ -19,6 +19,9 @@
 | **7.1 Bachs provider core** | **v0.1.0-RC10** | **Bachs adapter: hosted checkout sessions, payments, refunds, HMAC-SHA256 webhook verification (`X-Bachs-Signature-V2` + rotation), payouts, bank reference, exact minor-units ⇄ decimal-string money, sandbox routing by key prefix** | ✅ |
 | **7.2 Subscriptions & catalog** | **v0.1.0-RC11** | **`client.products` / `client.subscriptions` / `client.customers` (provider-agnostic), `SubscriptionProvider` port + `UnsupportedProviderError`, catalog checkouts (`PaymentRequest.products`), Bachs products/subscriptions/customers/portal sessions, subscription events** | ✅ |
 | **7.3 Agent readiness** | **v0.1.0-RC12** | **`llms.txt`, generated + drift-tested `public-api.json`, `docs/agents/cookbook.md` shipped in the package, Next.js examples for the full Bachs flow (webhook route, one-off + subscription actions, overlay checkout, portal, success page)** | ✅ |
+| Review fixes | v0.1.0-RC13 | Per-condition exports (CJS types), valid declarations under `skipLibCheck: false`, `Uint8Array` webhook bodies, docs corrections, layer-boundary canary, CI | ✅ |
+| Review hardening | v0.1.0-RC14 | Redirects not followed, `Retry-After` honoured with jittered backoff, real 403 status, array-aware log redaction, `typesVersions`, Paystack existing-customer validation, rate-limit eviction, contract tests | ✅ |
+| **Adoption readiness** | **v0.1.0-RC15** | **Vendor-contract correctness (Paystack transfer/refund shapes, webhook ids, bank pagination), settlement-currency refunds, `PaymentRequest` `amount` XOR `products`, payout quotes and destination kinds, error classification, retry/http config, mock matching, Apache-2.0 docs. Live sandbox validation suite + 32 assertions** | ✅ |
 
 ## In Progress
 
@@ -34,7 +37,8 @@ Phase 7 is additive; it does not change the v1.0.0 criteria.
 
 ## v1.0.0 Stable Release Criteria
 
-- [ ] End-to-end sandbox validation for every supported provider (Bachs sandbox with `sk_sandbox_` keys, Paystack test mode): initialize → webhook → verify → refund → payout
+- [x] **Bachs sandbox validated end to end** (2026-10-19): initialize → verify → real hosted-checkout payment → fetch → settlement-currency partial refund → payout destination → quote → payout → signed webhook delivery. See `docs/bachs-sandbox-validation.md` and `bun run sandbox:e2e`
+- [ ] Paystack test-mode validation of the RC15 mapper changes (`PAYSTACK_SECRET_KEY`): initialize → verify → refund → transfer
 - [ ] All consumer findings resolved with RC bumps
 - [ ] CHANGELOG complete through final version
 - [ ] `verify-build.sh` + `npm pack --dry-run` clean

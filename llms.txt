@@ -7,9 +7,10 @@
 Read these before writing code against this package:
 
 - Money is **minor units** in the SDK (`Money({ amount: 2900, currency: "USD" })` is $29.00). Bachs wants major-unit decimal strings; the adapter converts. Never do currency maths with floats.
+- A `Payment` from a **catalog checkout has no `amount`** until the provider prices it (verify/fetch/webhook). Partial refunds are sized in the charge settlement currency (Bachs), not the charge currency.
 - Expected failures return `Result<T, E>` — check `result.ok`. Only programmer errors throw (`ValidationError`, `ConfigurationError`).
 - Webhooks are the fulfilment source of truth, not redirects. Verify the **raw body** before parsing.
-- Payment references are **app-owned**; the SDK never generates them. Pass `idempotencyKey` for retry safety.
+- Payment references are **app-owned**; the SDK never generates them. `idempotencyKey` is provider-dependent: Bachs documents an `Idempotency-Key` header (and deduplicates refunds by key), Paystack documents none, so a retried Paystack write can repeat — reconcile before retrying (`providers.capabilities(id).supportsIdempotencyKey`).
 - Never log secrets or portal URLs. The logger redacts common secret fields automatically.
 - Capability-specific calls return `UnsupportedProviderError` (code `UNSUPPORTED`); they do not throw.
 
@@ -21,7 +22,8 @@ Read these before writing code against this package:
 - [docs/bachs-guide.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/bachs-guide.md): Bachs end to end, including subscriptions and payouts.
 - [docs/public-api.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/public-api.md): every type and method signature.
 - [docs/architecture.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/architecture.md): layers, ports, and why the SDK is shaped this way.
-- [docs/migration-guide.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/migration-guide.md): replacing direct provider SDK usage.
+- [docs/migration-guide.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/migration-guide.md): replacing direct provider SDK usage, and the RC15 breaking changes.
+- [docs/bachs-sandbox-validation.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/bachs-sandbox-validation.md): live Bachs validation — probes, `bun run sandbox:e2e`, webhook endpoint setup, and observed provider behaviour (settlement currency, XOF/XAF precision, webhook payload quirks).
 - [examples/](https://github.com/TheEngineersCanvas/payment/tree/master/examples): Next.js, Express, Hono, and NestJS integration examples.
 
 ## Quick start
@@ -40,7 +42,7 @@ const client = createPaymentClient({
 });
 
 const result = await client.payments.initialize({
-  amount: Money({ amount: 7500000, currency: "NGN" }),   // ₦75,000.00
+  amount: Money({ amount: 7500000, currency: "NGN" }),   // ₦75,000.00 (omit amount on a catalog checkout: the provider prices the cart)
   reference: PaymentReference("order_123456"),
   customer: { kind: "new", email: "buyer@example.com" },
   callbackUrl: "https://your-app.com/checkout/success",
@@ -66,7 +68,7 @@ if (event.ok && event.value.type === "payment.succeeded") {
 |---|---|
 | `payments` | initialize (one-off or catalog checkout), verify, fetch, list |
 | `refunds` | create (full/partial), fetch |
-| `transfers` | bank codes, account resolve, recipients, initiate/fetch/list payouts |
+| `transfers` | bank codes, account resolve, recipients, payout quotes (cross-currency), initiate/fetch/list payouts |
 | `webhooks` | receive + verify, any provider, raw body |
 | `products` | catalog CRUD, archive/unarchive (cursor paged) |
 | `subscriptions` | list, fetch, update (plan/trial/card/metadata), cancel |

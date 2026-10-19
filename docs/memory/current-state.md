@@ -1,47 +1,46 @@
 # Project Memory: Current State
 
-**Last updated:** 2026-10-17
+**Last updated:** 2026-10-19
 
 ---
 
 ## Current Sprint
 
-v0.1.0-RC14 — Phase 7.5: review hardening + test depth (batches 3 and 4)
+v0.1.0-RC16 — live Bachs sandbox validation
 
 ## Completed Features
 
 - [x] Phase 1–5: Foundation, Paystack adapter, refunds, quality hardening, NestJS adapter
 - [x] Phase 6.1–6.3 (RC3–RC5): fees/netAmount/accessCode, correlation IDs, fromEnv, transfers domain, mocks + DX
 - [x] Release prep (RC6), consumer SDK changes (RC7), Currency runtime export fix (RC8), Currency constants + doc truth (RC9)
-- [x] **Phase 7.1 — Bachs provider core (RC10):** checkout sessions, payments, refunds, payouts, webhooks (V2 + rotation), exact money conversion
-- [x] **Phase 7.2 — subscriptions & catalog (RC11):** provider-agnostic products/subscriptions/customers facades, catalog checkouts, portal sessions
-- [x] **Phase 7.3 — agent readiness (RC12):** `llms.txt`, generated `public-api.json` (+ drift test), agent cookbook shipped in the tarball, Next.js examples for the full Bachs flow
-- [x] **Phase 7.4 — review fixes (RC13):** per-condition exports (CJS TS consumers work), valid declarations under `skipLibCheck: false`, `Uint8Array` webhook bodies, docs corrected, `layer-boundaries` canary; CI workflow added
-- [x] **Phase 7.5 — review hardening (RC14):** redirects not followed; `Retry-After` honoured (capped) with jittered backoff via a pure `retry-policy.ts`; real 403 status; array-aware log redaction; `typesVersions` for `./nestjs` (**attw fully green in all four modes**); Paystack existing-customer validation; rate-limit eviction; defaulted list queries; adapter/facade/guard contract tests; `bun run check:docs` in CI; coverage **86.8%** with thresholds raised to 80/70/80/80; 342 tests
+- [x] **Phase 7.1 — Bachs provider core (RC10)**, **7.2 subscriptions & catalog (RC11)**, **7.3 agent readiness (RC12)**, **7.4 review fixes (RC13)**, **7.5 review hardening (RC14)**
+- [x] **Adoption-readiness pass (RC15):** vendor-contract correctness (Paystack transfer/refund field names and recipient objects, webhook content-hash ids, `refund.processing`, bank pagination/country), Money-correct refunds (settlement currency for Bachs, currency forwarded on Paystack, `PaymentRequest` amount XOR products, optional `Payment.amount`, three-decimal rejection), payout capabilities (recipient enrichment, cross-currency quotes, destination kinds/status, local reference + currency validation), error semantics (`mapMapperError`, `VerificationError` 422/non-retryable, Bachs mapping inside the Result contract), configuration honesty (`retry`/`http` applied, HTTPS opt-out flag, mock first-colon matching), and adoption docs (Apache-2.0, honest provider status, GitHub Packages install, complete error table). Tests **375** (was 342)
 
 ## Current Feature
 
-Phase 7.5 review hardening (COMPLETE) — all four review batches are implemented; `attw` and `publint` are clean and coverage thresholds were raised
+RC16 is complete and green (`bun check-types` incl. examples, `bun run lint`, `bun run test`, `bun run test:sandbox` against the live sandbox, `bun run check:docs`, `bun run verify`). Awaiting owner review and commit.
+
+**Live validation (2026-10-19):** `bun run sandbox:e2e` passed 15/15 steps against `sandbox-api.bachs.io` — initialize → verify → real browser payment → fetch → settlement-currency partial refund → payout destination → quote → payout → signed webhook. The run found a **live money bug**: Bachs stores two decimals for XOF/XAF (ISO says zero), so the SDK had been sending those amounts at 1/100; fixed and pinned by a regression test. Details and the runbook: `docs/bachs-sandbox-validation.md`.
 
 ## Next Planned Feature
 
-1. **Live Bachs sandbox validation (Monday, blocked)** — harness ready: cloudflared tunnel, webhook endpoint created via API (capturing `whsec_`), product → catalog checkout → real delivery → verify → partial/full refund → payout → subscription lifecycle → portal. Needs an `sk_sandbox_...` key plus confirmation of the subscription/trial/payout feature flags.
-2. **Optional follow-ups** — direct tests for the four thin use-cases (#37); decide on `sideEffects` with an allowlist; adopt or decline the remaining publint suggestion.
-3. **v1.0.0 gate** — end-to-end sandbox validation for every provider.
+1. **Paystack test-mode validation** — the RC15 mapper changes (transfer recipients, refund `transaction` shape, camelCase timestamps) are covered by vendor-copied fixtures, not a live run. Needs `PAYSTACK_SECRET_KEY`.
+2. **Optional follow-ups** — schedule `test:sandbox`; direct tests for the four thin use-cases (#37); decide on `sideEffects`; adopt or decline the remaining publint suggestion; `HttpRequest.provider` for shared custom clients.
+3. **v1.0.0 gate** — Bachs: ✅ validated. Paystack: pending upload of a test-mode run.
 
 ## Known Blockers
 
-- Bachs sandbox access is unavailable until the team fixes it (expected Monday 2026-10-19). The provider key used for the earlier live attempt was revoked by the owner.
+- None for Bachs. Paystack test mode needs a key to close the remaining half of the v1.0.0 gate.
 
 ## Current Status
 
 - **Build:** clean ESM + CJS + `.d.ts` + `.d.cts`
 - **Types:** `tsc --noEmit` passes; CJS and ESM `node16` consumers typecheck clean with `skipLibCheck: false`
-- **Tests:** **342 pass** (6 key-gated integration tests skipped) across 34 files + 2 dist smoke tests
-- **Docs checker:** `bun run check:docs` — 100 snippets compiled, 0 API misuse (in CI)
-- **Coverage:** 86.82% statements / 75.8% branches / 86.7% functions; thresholds 80/70/80/80
+- **Tests:** **375 pass** (6 Paystack key-gated tests skipped) across 37 files + dist smoke tests; **32 live Bachs sandbox assertions** pass with `BACHS_SECRET_KEY`
+- **Docs checker:** `bun run check:docs` — 101 snippets compiled, 0 API misuse (in CI)
 - **Packaging:** `attw` 🟢 for node10 / node16-CJS / node16-ESM / bundler on `.`, `./nestjs`, `./package.json`; `publint` clean apart from the `sideEffects` suggestion
-- **Lint:** 0 errors; architectural enforcement via `tests/contract/layer-boundaries.spec.ts` (the ESLint boundaries rule remains inert — debt #31)
-- **Dependencies:** zero runtime dependencies; no new devDependencies added during the review
+- **Lint:** 0 errors; architecture enforced by `tests/contract/layer-boundaries.spec.ts` (ESLint boundaries rule still inert — debt #31)
+- **Dependencies:** zero runtime dependencies
 - **Docs:** 15 documentation files + agent artifacts shipped + 5 examples
-- **Version:** 0.1.0-RC14
+- **Version:** 0.1.0-RC16
+- **Breaking changes taken in RC15 (pre-1.0 window; unchanged in RC16):** `PaymentRequest` is a discriminated union, `Payment.amount` is optional, `InitiateTransferInput.amount` is optional, `VerificationError` is 422/non-retryable, `http://` base URLs throw `ConfigurationError` at construction.

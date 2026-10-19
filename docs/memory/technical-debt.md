@@ -20,12 +20,14 @@
 | 6 | `UlidIdGenerator` generates UUIDs, not ULIDs | Uses `randomUUID()` instead of a real ULID algorithm. | Minor — correlationId format differs from the class name. Consumers expecting sortable ULIDs get UUID v4. | Rename to `RandomIdGenerator` or implement real ULID. | Low |
 | 7 | `Object.freeze` on `attempts` and `metadata` is shallow | Only the array/object reference is frozen; items inside can still be mutated. | Low — violation of `Readonly` contract if consumer mutates items. | Deep-freeze in v2. | Low |
 | 8 | `RefundService.fetch` is unconditional but `fetchRefund?` is optional in the port | Non-Paystack providers get `InternalError("Provider does not support fetching individual refunds")`. | Medium — v2 provider authors forced to implement or break API. | Make mandatory or add a `capabilities.fetchRefund` flag. | Medium |
-| 21 | Currency minor-unit table is hand-maintained | Only the currencies Bachs documents are modelled (two decimals, XOF/XAF zero-decimal). | A 0-decimal currency outside that set would convert 100× wrong. | Ship a full ISO 4217 exponent table and share it across adapters. | Medium |
-| 22 | Bachs partial refunds assume the charge currency | `GET /v1/payments/{id}` exposes `currency` but not `settlement_currency`; Bachs requests refund amounts in the settlement currency, which differs when adaptive pricing converts a charge. | A partial refund against a converted charge may be rejected or mis-sized; full refunds are unaffected (no amount is sent). | Surface `settlement_currency`/`settlement_amount` on `Payment` or read them from the list item when Bachs exposes them on the detail endpoint. | Medium |
+
 | 23 | Crypto rails are unrepresentable | `Currency` validates `^[A-Z]{3}$`; Bachs crypto assets are `USDT_TRC20`, `USDC_BASE`, `USDT_SOL`, … | Crypto charges and payout destinations surface as parse/validation errors instead of being mapped. | Model asset + network separately if Bachs crypto volumes justify it. | Low |
-| 24 | Bachs payout destinations start in `pending_review` | `TransferRecipient` has no status field, and destinations are only payable once approved. | Callers cannot tell from the SDK result that a freshly created recipient is not yet usable. | Add an optional `status` to `TransferRecipient` (additive, minor version). | Low |
+
 | 25 | `Payment.customer.id` is `"unknown"` on Bachs payments | The Bachs payment object carries only denormalised `customer { name, email }`; the customer id lives on checkout sessions and subscriptions. | Consumer code keying on `customer.id` sees a placeholder for Bachs. | Populate from the checkout session when the caller verifies by `chk_`, or extend `Payment` with a customer reference. | Low |
-| 26 | `PaymentRequest.amount` is required even on catalog checkouts | Making a required field optional is a type-level break for readers, so it stayed required for RC11; it is ignored when `products` is present. | Apps pass an unused amount (the cart total) on subscription checkouts. | Make `amount` optional behind a discriminated request type (`amount` XOR `products`) in a major version. | Low |
+| 38 | Bachs payout lists return a code-only recipient stub | A payout payload carries `destination` as an id only; enriching every row would be an N+1 lookup. | `listTransfers` rows have `"unknown"` name/account/bank; `code` is accurate. | Batch destination lookups, or let callers pass known destinations. | Low |
+| 39 | A caller-supplied `httpClient` is shared across providers | `PaymentClientConfig.httpClient` replaces the per-provider client, so a custom client cannot branch per provider without parsing the URL host. | Custom clients (proxies, mTLS, per-provider auth) must infer the provider from the URL. | Add an optional `provider` to `HttpRequest` (additive). | Low |
+| 40 | No key-gated vendor contract test | Partly closed: `tests/integration/bachs.spec.ts` (32 live assertions) and `bun run sandbox:e2e` exist. They are skipped without a key and are not yet wired to a schedule. | A provider wire change is only caught when someone runs the sandbox suite. | Run `test:sandbox` on a schedule against the sandbox account. | Medium |
+
 | 27 | Product multi-currency read model not mapped | Bachs returns both `price` and `prices[]`; the adapter maps `price` (which carries `currencyOptions`). | Consumers cannot read the "primary price per currency" list directly. | Map `prices[]` when a consumer needs `is_default` semantics. | Low |
 | 28 | Customer `billing_address` not modelled | Bachs accepts and returns a structured billing address; the SDK exposes name, email, phone, metadata only. | Addresses must be managed in the Bachs dashboard. | Add a validated address value object when invoicing needs it. | Low |
 | 29 | Portal session lifetime is not published by Bachs | The docs say "short-lived" without a TTL, so the SDK cannot cache or validate expiry. | Callers must mint a fresh session per request (documented). | Add an explicit TTL once Bachs publishes one. | Low |
@@ -37,6 +39,31 @@
 | 35 | Paystack `initialize` with an existing customer sends `email: "unknown"` | `getEmail()` has no email for `{ kind: "existing" }`; Paystack requires a valid email for the transaction. | The provider rejects with a confusing validation error instead of a local, actionable one. | Validate locally (require an email for Paystack initialize) or resolve the customer first. | Low |
 | 36 | Webhook rate-limit buckets grow under distributed abuse | The map is only swept once it holds ≥ 10,000 buckets, and the sweep deletes only expired entries. | Many distinct source IPs inside one window can grow memory before expiry. | Cap the map and evict oldest/soonest-expiring buckets under pressure. | Low |
 | 37 | Thin use-case modules read 0% coverage | `initialize-payment`, `fetch-payment`, `create-recipient`, and `fetch-transfer` are exercised through services and adapters, which the coverage tool does not credit. Overall coverage is now 86.8% with adapter and facade paths covered. | The uncovered files are one-line orchestrators; the real behaviour is tested through contract and integration tests. | Add direct unit tests (assert event emission and argument passing) or credit contract tests in the coverage config. | Low |
+
+## Resolved Debt (v0.1.0-RC16 / sandbox validation)
+
+| # | Issue | Resolution |
+|---|-------|------------|
+| 21 | Currency minor-unit table assumed XOF/XAF were zero-decimal | **Wrong, and 100× costly.** Sandbox probe 2026-10-19: `"1234.56"` sent to XOF/XAF/USD is echoed unchanged and `"1000"` returns `"1000.00"`, so Bachs stores two decimals for *every* fiat currency, ISO 4217 notwithstanding. `ZERO_DECIMAL_CURRENCIES` is now empty and the regression is pinned by a round-trip test. Re-run `bun run sandbox:xof` before changing it. |
+| — | Refunds were sized in the charge currency | Verified live: a USD 20.00 checkout is charged as NGN 28,984.85 with `settlement_currency: "USD"`, and a `"5.00"` partial refund is accepted as USD. The adapter refuses any other currency locally. |
+| — | Settlement lookup could be asked for a checkout id | `GET /v1/payments/charges/{id}` returns `404 Charge not found` for `chk_` ids; the adapter skips the lookup and falls back to the charge currency. |
+| — | `payments.list()` dropped the channel | List items send `payment_method` as `{ type, brand, last4 }` while retrieve sends `"NGN_CARD"`; the mapper now reads both and degrades unknown shapes to `undefined`. |
+| — | Health checks swallowed their failure reason | Both adapters now log the error code/status/message when a probe fails. |
+| — | README linked 11 docs that were not in the tarball | `package.json#files` ships them. |
+
+## Resolved Debt (v0.1.0-RC15)
+
+| # | Issue | Resolution |
+|---|-------|------------|
+| 22 | Bachs partial refunds assumed the charge currency | The adapter reads `settlement_currency` from `GET /v1/payments/charges/{charge_id}` (the only endpoint that publishes it), validates the caller's `Money` currency against it, and refuses locally on a mismatch. `Payment.settlementAmount` carries the settlement figure from list items. |
+| 24 | Bachs payout destinations start in `pending_review` | `TransferRecipient.status` (`pending_review`/`approved`/`rejected`) is mapped from the destination response and from payout enrichment. |
+| 26 | `PaymentRequest.amount` was required on catalog checkouts | `PaymentRequest` is a discriminated union (`amount` XOR `products`) and `Payment.amount` is optional, because the provider prices the cart. Taken in the pre-1.0 window. |
+| — | Paystack transfers/recipients read `created_at`/`updated_at` (vendor sends `createdAt`/`updatedAt`) | Tolerant readers (`paystack-primitives.ts`); every mapped date asserted valid in tests. |
+| — | `refunds.fetch()` produced `paymentId: "undefined"` | Refund `transaction` is a `number | { id }` union; the fetch fixture is no longer the create fixture. |
+| — | `http://` base URLs threw out of a `Result`-returning call | Rejected at construction with `ConfigurationError`; explicit `allowInsecureBaseUrl` opt-in; `send()` returns `err`. |
+| — | `config.retry` / `config.http` were accepted and ignored | Wired into `FetchHttpClient` (retry count/delay, timeout/base-URL defaults) and validated. |
+| — | `MockHttpClient` fallback matched on `"https"` for any full-URL stub | Split on the first colon only; regression test added. |
+| — | Provider business failures were relabelled as `Failed to parse …` (502) | `mapMapperError` returns typed `ProviderError`/`VerificationError` unchanged; Bachs subscription mapping moved inside the `Result` contract. |
 
 ## Resolved Debt (v0.1.0-RC14)
 

@@ -6,6 +6,15 @@ Provider-agnostic TypeScript SDK for payment processing. One API, any provider.
 
 ## Install
 
+The package is published to GitHub Packages, so the scope has to be pointed at
+that registry and authenticated with a token that has `read:packages`:
+
+```ini
+# .npmrc
+@TheEngineersCanvas:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```
+
 ```bash
 bun add @TheEngineersCanvas/payment
 ```
@@ -13,6 +22,11 @@ or
 ```bash
 npm install @TheEngineersCanvas/payment
 ```
+
+> **Pre-1.0.** The package is at `0.1.0-RC`. Only the exports of
+> `src/public-api/index.ts` are protected by the versioning policy, and the
+> provider adapters are validated against recorded contracts plus the Paystack
+> test mode; see [docs/versioning.md](docs/versioning.md).
 
 ## Quickstart
 
@@ -88,7 +102,7 @@ if (!recipient.ok) throw recipient.error;
 const transfer = await tec.transfers.initiate({
   amount: Money({ amount: 1000000, currency: "NGN" }),
   recipientCode: recipient.value.code,
-  reference: "payout-001",
+  reference: "payout_2026_10_17_0012", // Paystack requires 16-50 chars: [a-z0-9-_]
   reason: "Monthly payout",
   currency: Currency("NGN"),
 });
@@ -199,7 +213,7 @@ PaymentModule.forRoot(config, { webhookPath: "hooks/paystack" });
 | Provider | Status |
 |----------|--------|
 | Paystack | Live — payments, webhooks, refunds, transfers |
-| Bachs | Live — payments (hosted checkout, one-off and catalog), webhooks, refunds, payouts, products, subscriptions, customers, portal sessions |
+| Bachs | Sandbox-validated — payments (hosted checkout, one-off and catalog), webhooks, refunds, payouts, products, subscriptions, customers, portal sessions. End-to-end live validation is the 1.0 gate; the adapters follow the published OpenAPI schema (see `docs/bachs-guide.md`) |
 
 ## For AI agents
 
@@ -227,6 +241,7 @@ The five rules that matter most: money is **minor units**; branch on `result.ok`
 - **[Performance](docs/performance.md)** — Performance characteristics and benchmarks
 - **[Concurrency](docs/concurrency.md)** — Thread safety and concurrency model
 - **[API Stability](docs/api-stability.md)** — Public API guarantees and deprecation policy
+- **[Bachs Sandbox Validation](docs/bachs-sandbox-validation.md)** — Runbook for the live sandbox: probes, integration suite, full lifecycle, webhook endpoint setup, and what the last run proved
 
 ## Examples
 
@@ -302,4 +317,4 @@ This project follows [Semantic Versioning](https://semver.org). Only exports fro
 
 ## License
 
-UNLICENSED — Proprietary software by TheEngineersCanvas.
+Apache License 2.0 — see [LICENSE](LICENSE). Copyright TheEngineersCanvas.

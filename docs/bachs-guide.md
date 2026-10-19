@@ -40,8 +40,16 @@ Environment variables (via `createPaymentClient.fromEnv()`):
 
 The SDK never exposes Bachs' decimal strings. `Money({ amount: 2900, currency: "USD" })` is
 `$29.00`; the adapter converts on the way out and back with exact arithmetic (never floating
-point). XOF/XAF are zero-decimal and handled. Amounts below one major unit are fine
-(`{ amount: 5 }` → `"0.05"`).
+point). XOF/XAF are the currencies Bachs documents as zero-decimal and are handled. Amounts
+below one major unit are fine (`{ amount: 5 }` → `"0.05"`).
+
+Two boundaries worth knowing:
+
+- Every other currency is converted at two decimals, including **UGX and RWF**, which ISO 4217
+  lists as zero-decimal. Bachs' schema is the contract followed here; a sandbox check would
+  settle the divergence (tracked as technical debt #21).
+- Three-decimal currencies (`KWD`, `BHD`, `TND`, …) are **rejected with `ValidationError`**
+  rather than sent with the wrong scale, because two decimals would be ten times too little.
 
 ## 3. Take a payment
 
@@ -157,7 +165,14 @@ if (refund.ok && refund.value.status.kind === "processing") { /* wait for refund
   `refund.failed`, or by polling `client.refunds.fetch(refundId)`.
 - **One refund per charge.** A partial refund forecloses the rest; a *failed* refund releases
   the charge again. The adapter checks `is_refundable` before creating anything.
-- Refunds return to the customer's original rail; the SDK reports them in the charge currency.
+- Refunds return to the customer's original rail.
+- **A partial refund is sized in the settlement currency**, which is not always the charge
+  currency: under adaptive pricing a GHS charge can settle in USD. The adapter reads
+  `GET /v1/payments/charges/{charge_id}` for `settlement_currency`, validates the currency of the
+  `Money` you pass, and refuses locally when it does not match. `Payment.settlementAmount` carries
+  the settlement figure on list results.
+- The refund request also carries `idempotency_key`, so retrying with the same key returns the
+  existing refund instead of creating a second one.
 
 ## 6. Payouts (the transfers API)
 
@@ -173,15 +188,42 @@ const payout = await client.transfers.initiate({
   amount: Money({ amount: 500000, currency: "NGN" }),
   currency: "NGN",
   recipientCode: recipient.value.code,      // pd_...
-  reference: "payout-2026-10-15-001",
-  idempotencyKey: "payout-2026-10-15-001",
+  reference: "payout_2026_10_15_0012",      // up to 128 characters
+  idempotencyKey: "payout_2026_10_15_0012",
 });
+
+// Cross-currency: quote first, then send quoteId instead of amount.
+const quote = await client.transfers.createQuote({
+  fromCurrency: "USD", toCurrency: "NGN", amount: Money({ amount: 10000, currency: "USD" }),
+});
+if (quote.ok) {
+  await client.transfers.initiate({
+    quoteId: quote.value.id,
+    currency: "NGN",
+    recipientCode: recipient.value.code,
+    reference: "payout_2026_10_15_0013",
+  });
+}
 ```
 
 Bachs calls these **payouts**; the SDK exposes them through `client.transfers` because that is
-the same concept as Paystack's transfers. `listBankCodes({ currency })` and
-`resolveAccount({ accountNumber, bankCode, currency })` are supported. A new destination starts
-in `pending_review` and is only payable once approved in the Bachs dashboard.
+the same concept as Paystack's transfers.
+
+- **Cross-currency payouts need a quote.** `createQuote` locks the rate
+  (`POST /v1/payouts/quotes`); `initiate` then takes `quoteId` and no `amount`. Exactly one of
+  the two is required, and the SDK enforces it before sending anything.
+- **Destinations come in kinds.** `createRecipient` accepts `type: "bank_account"` (default) or
+  `type: "mobile_money"` (which needs `phoneNumber`, and optionally `mobileProvider`), plus the
+  routing fields Bachs supports (`scheme`, `sortCode`, `routingNumber`, `accountName`, `bankName`).
+  Crypto wallets are not representable and fail validation deliberately.
+- **A new destination starts in `pending_review`** and is only payable once approved in the Bachs
+  dashboard. `TransferRecipient.status` reports that state.
+- `listBankCodes(currency, { country })` needs a country for currencies Bachs does not map
+  (`GBP`, `EUR`, `USD`, `CAD`, `XOF`, `XAF`): the endpoint falls back to the platform's own
+  country otherwise, and the SDK refuses rather than mislabelling another country's banks.
+  `resolveAccount({ accountNumber, bankCode, currency, country })` takes the same hint.
+- `Transfer.fee` and `Transfer.totalDebited` are denominated in `sourceCurrency`, while `amount`
+  is what the destination receives — they only add up on a same-currency payout.
 
 ## 7. Subscriptions, products, and customers
 
@@ -286,11 +328,25 @@ checkouts and hand them a portal session immediately.
 | No lookup by your own reference | Bachs exposes no reference filter; use ids from `initialize()`/webhooks |
 | One non-failed refund per charge | Bachs product rule |
 | Crypto rails (`USDT_TRC20`, …) unsupported | Not ISO 4217; the SDK `Currency` type only carries 3-letter codes |
-| Partial refunds use the charge currency | Bachs' settlement currency is not exposed on the payment detail endpoint |
+| Settlement currency is read from the charge-status endpoint | The single-payment endpoint does not publish it; the adapter makes one extra call per partial refund |
+| Bank lists need a country for some currencies | `/v1/reference/banks` resolves by country (falling back to the platform's) |
 | `success_url` must be public | Bachs refuses localhost/private addresses, sandbox included |
 | Product cadence is immutable | Bachs rule — create a new product to change the interval |
 | Portal session lifetime is not published | Treat it as very short: mint a fresh session per request |
 | Paystack cannot sell catalog checkouts | Product-based checkouts return `UnsupportedProviderError` there |
+
+## 8a. Verifying against the sandbox
+
+`docs/bachs-sandbox-validation.md` is the runbook: probe scripts, the 32-assertion
+integration suite, the full lifecycle (`bun run sandbox:e2e`), and the webhook
+endpoint fields. Two provider preconditions it records are worth knowing while
+integrating:
+
+- A partial refund needs the charge to have a populated `settlement_amount`.
+  When adaptive pricing has not settled the conversion yet, Bachs answers
+  `INTERNAL_ERROR`; the SDK surfaces that as a typed provider error.
+- Customer emails are checked for deliverability, so `@example.com` is refused
+  with `EMAIL_NOT_DELIVERABLE`.
 
 ## 9. Testing
 
