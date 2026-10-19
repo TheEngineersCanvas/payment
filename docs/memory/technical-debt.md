@@ -40,6 +40,14 @@
 | 36 | Webhook rate-limit buckets grow under distributed abuse | The map is only swept once it holds ≥ 10,000 buckets, and the sweep deletes only expired entries. | Many distinct source IPs inside one window can grow memory before expiry. | Cap the map and evict oldest/soonest-expiring buckets under pressure. | Low |
 | 37 | Thin use-case modules read 0% coverage | `initialize-payment`, `fetch-payment`, `create-recipient`, and `fetch-transfer` are exercised through services and adapters, which the coverage tool does not credit. Overall coverage is now 86.8% with adapter and facade paths covered. | The uncovered files are one-line orchestrators; the real behaviour is tested through contract and integration tests. | Add direct unit tests (assert event emission and argument passing) or credit contract tests in the coverage config. | Low |
 
+## Open (Bachs production integration)
+
+| # | Issue | Reason | Impact | Fix | Priority |
+|---|-------|--------|--------|-----|----------|
+| 41 | NGN-native partial refund not executed | The validation account has a USD balance with adaptive pricing, so a partial refund is sized in USD. The NGN path (balance currency == charge currency) was never run. | An NGN-settling account is the production case; the refund currency rule is the same code path but unproven there. | One ₦100 partial refund on the consumer's account before launch. | High |
+| 42 | Subscription lifecycle not live-validated | Recurring products and listing are live; a checkout → renewal → cancel cycle needs a browser payment plus time. | Subscription billing is the least-proven surface in the adapter. | Run the cycle in the sandbox once a recurring checkout can be paid. | Medium |
+| 43 | Sandbox auto-approves payout destinations | Production starts at `pending_review`; the async approval path was not observed. | An integration may assume a destination is immediately usable. | Confirm on the first production destination; `TransferRecipient.status` already reports it. | Low |
+
 ## Resolved Debt (v0.1.0-RC16 / sandbox validation)
 
 | # | Issue | Resolution |

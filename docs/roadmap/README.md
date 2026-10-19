@@ -35,10 +35,21 @@
 
 Phase 7 is additive; it does not change the v1.0.0 criteria.
 
+## Active integration target
+
+A Next.js (App Router) SaaS, Bachs, Naira, production. The checklist and the
+preflight script (`bun run bachs:preflight`, `docs/integration-checklist.md`) are
+the handoff artefacts. Two items still need the consumer's own account:
+
+- **NGN-native partial refund** — the validation account settles in USD, so the
+  NGN path could not be executed; test one ₦100 refund on the production account.
+- **Subscription lifecycle** — products and listing are live-validated; a full
+  checkout → renewal → cancel cycle is not.
+
 ## v1.0.0 Stable Release Criteria
 
 - [x] **Bachs sandbox validated end to end** (2026-10-19): initialize → verify → real hosted-checkout payment → fetch → settlement-currency partial refund → payout destination → quote → payout → signed webhook delivery. See `docs/bachs-sandbox-validation.md` and `bun run sandbox:e2e`
-- [ ] Paystack test-mode validation of the RC15 mapper changes (`PAYSTACK_SECRET_KEY`): initialize → verify → refund → transfer
+- [ ] Paystack test-mode validation of the RC15 mapper changes (`PAYSTACK_SECRET_KEY`): initialize → verify → refund → transfer. **Paused by owner decision (2026-10-19)** — the active integration target is Bachs + NGN.
 - [ ] All consumer findings resolved with RC bumps
 - [ ] CHANGELOG complete through final version
 - [ ] `verify-build.sh` + `npm pack --dry-run` clean

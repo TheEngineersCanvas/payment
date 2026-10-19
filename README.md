@@ -242,6 +242,7 @@ The five rules that matter most: money is **minor units**; branch on `result.ok`
 - **[Concurrency](docs/concurrency.md)** — Thread safety and concurrency model
 - **[API Stability](docs/api-stability.md)** — Public API guarantees and deprecation policy
 - **[Bachs Sandbox Validation](docs/bachs-sandbox-validation.md)** — Runbook for the live sandbox: probes, integration suite, full lifecycle, webhook endpoint setup, and what the last run proved
+- **[Integration Checklist](docs/integration-checklist.md)** — Production checklist for a Bachs + NGN + Next.js app: preflight, runtime requirements, webhook/refund rules, go-live order
 
 ## Examples
 

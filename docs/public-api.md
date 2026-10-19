@@ -175,6 +175,15 @@ const result = await client.payments.verify(PaymentReference("order-9001"));
 
 Queries the provider API directly. Never trusts redirect query params.
 
+- **Paystack** looks the reference up; `result.value.reference` is the reference
+  you supplied.
+- **Bachs cannot look up by your reference.** Pass the provider id: a checkout id
+  (`chk_`) reads the checkout session, a payment id (`ch_`/`chrg_`/`pay_`) reads
+  the payment. Any other value returns `ProviderBadRequestError` with guidance.
+  Once payment has been attempted, Bachs embeds the charge in the session, and
+  `result.value.id` is therefore the **charge id** (what refunds and webhooks
+  use), not the checkout id you passed. Keep both.
+
 ### fetch(id)
 
 ```ts

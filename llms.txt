@@ -23,6 +23,7 @@ Read these before writing code against this package:
 - [docs/public-api.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/public-api.md): every type and method signature.
 - [docs/architecture.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/architecture.md): layers, ports, and why the SDK is shaped this way.
 - [docs/migration-guide.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/migration-guide.md): replacing direct provider SDK usage, and the RC15 breaking changes.
+- [docs/integration-checklist.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/integration-checklist.md): production checklist for a Next.js app (Bachs, NGN) — preflight script, Node runtime, webhook/refund rules, go-live order.
 - [docs/bachs-sandbox-validation.md](https://github.com/TheEngineersCanvas/payment/blob/master/docs/bachs-sandbox-validation.md): live Bachs validation — probes, `bun run sandbox:e2e`, webhook endpoint setup, and observed provider behaviour (settlement currency, XOF/XAF precision, webhook payload quirks).
 - [examples/](https://github.com/TheEngineersCanvas/payment/tree/master/examples): Next.js, Express, Hono, and NestJS integration examples.
 

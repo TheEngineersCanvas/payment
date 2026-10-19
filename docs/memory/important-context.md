@@ -22,7 +22,7 @@
 5. **Provider id semantics differ and the adapter absorbs it.** Paystack `verify()` looks up by reference; Bachs has no reference lookup, so its `verify()` accepts a checkout id (`chk_`) or payment id (`ch_`/`pay_`/`chrg_`) and rejects app-owned references with a guidance error. Fulfilment is always webhook-driven.
    - Paystack `recipient` is an object on fetch/list and an id on create; `POST /transfer` therefore performs a best-effort recipient lookup, and a code-only stub is the documented fallback.
    - Refund `transaction` is a number on Fetch/List Refunds and an object on Create Refund.
-   - Bachs publishes the settlement side of a charge only on `GET /v1/payments/charges/{charge_id}` (charge ids only; a `chk_` id 404s), and that currency — not the charge currency — sizes a partial refund. A partial refund additionally needs a populated `settlement_amount`; Bachs answers `INTERNAL_ERROR` before the conversion settles.
+   - Bachs publishes the settlement side of a charge only on `GET /v1/payments/charges/{charge_id}` (charge ids only; a `chk_` id 404s), and that currency — not the charge currency — sizes a partial refund. A production NGN account settles in NGN (charge currency == refund currency); the validation account's USD balance meant the NGN-native refund path could only be reasoned about, not executed (debt #41). A partial refund additionally needs a populated `settlement_amount`; Bachs answers `INTERNAL_ERROR` before the conversion settles.
    - **Bachs webhook payloads are not the REST payloads.** `data` carries `charge_id` (no `payment_id`), `status` is uppercase (`"SUCCEEDED"`), and `settlement_amount` can be the literal string `"None"`. The webhook layer passes payloads through verbatim, so consumers read `charge_id` and never money-parse webhook amounts.
    - `initiateTransfer` accepts `amount` XOR `quoteId`; a cross-currency payout needs `transfers.createQuote()` first. Mobile-money destinations need `type: "mobile_money"` + `phoneNumber`; three-decimal and crypto currencies are not representable.
 6. **Bachs payouts are the SDK's transfers.** Bachs `POST /v1/payouts` (to a payout destination `pd_...`) maps onto `client.transfers`; Bachs' own `/v1/transfers` endpoints are Connect platform↔account movements and are not used.
@@ -43,6 +43,12 @@
 2. **Dual type+value export.** Domain objects that are both a type and a factory function (e.g. `Money`, `PaymentReference`) are exported under the same name. TypeScript's type/value namespace merging handles this.
 3. **Public API firewall.** Only `src/public-api/index.ts` is published. Everything else is internal and may change without notice.
 4. **`.js` import extensions.** All imports use the `.js` extension for the source `.ts` file (NodeNext resolution). External consumers see only `dist/` — they never import internal paths.
+
+## Runtime and framework constraints
+
+1. **Node runtime only.** The SDK imports `node:crypto` (HMAC verification, content-hash webhook ids), so Next.js route handlers must declare `runtime = "nodejs"`. The Edge runtime cannot serve them.
+2. **No cross-request state.** The event bus is in-process. In serverless/Next.js, a listener registered in one invocation does not exist in the next, so fulfilment must happen in the webhook route itself (or be queued), never via `client.events`.
+3. **Webhook routes are dynamic.** Read the raw body with `request.text()`; never let a framework cache or statically evaluate the route.
 
 ## Coding Conventions
 

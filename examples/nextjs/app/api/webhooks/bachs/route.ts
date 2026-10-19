@@ -3,6 +3,13 @@
 import { createPaymentClient } from "@TheEngineersCanvas/payment";
 import { NextResponse } from "next/server";
 
+// The SDK uses `node:crypto` for HMAC verification, so this route must run on
+// the Node runtime — the Edge runtime cannot import it.
+export const runtime = "nodejs";
+// Webhook bodies are per-request; never let the route be cached or statically
+// evaluated.
+export const dynamic = "force-dynamic";
+
 const client = createPaymentClient({
   providers: {
     bachs: {
@@ -27,19 +34,21 @@ const client = createPaymentClient({
  *   - Fulfil on the event, never on the browser redirect.
  *   - `checkout.completed` and `collection.succeeded` can arrive in any order; fulfil on
  *     whichever lands first, keyed idempotently (event.payload.charge_id / checkout_id).
- *   - Return 2xx within 10 seconds. Return 5xx on your own failure so Bachs retries;
- *     return 400 only to refuse a delivery (e.g. bad signature).
+ *   - Return 2xx within 10 seconds. Return 5xx on your own failure so Bachs retries.
+ *   - Bachs disables an endpoint after 72 hours of consecutive failures, so alert on
+ *     non-2xx rather than letting a bad deploy disable fulfilment.
+ *   - The payload is not the REST payload: use `payload.charge_id` (there is no
+ *     `payment_id`), `payload.status` is uppercase, and `payload.settlement_amount`
+ *     can be the literal string "None".
  */
 export async function POST(request: Request): Promise<NextResponse> {
   const rawBody = await request.text();
-  const signature = request.headers.get("x-bachs-signature-v2")
-    ?? request.headers.get("x-bachs-signature")
-    ?? "";
 
+  // Every provider header is forwarded; the adapter reads the Bachs signature
+  // pair (v2 preferred, legacy accepted) itself.
   const result = await client.webhooks.receive({
     provider: "bachs",
     rawBody,
-    signature,
     headers: Object.fromEntries(request.headers.entries()),
   });
 

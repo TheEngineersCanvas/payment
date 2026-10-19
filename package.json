@@ -69,6 +69,7 @@
     "docs/public-api.md",
     "docs/bachs-guide.md",
     "docs/bachs-sandbox-validation.md",
+    "docs/integration-checklist.md",
     "docs/security.md",
     "docs/architecture.md",
     "docs/migration-guide.md",
@@ -99,7 +100,8 @@
     "sandbox:money": "bun run scripts/probe-bachs-money.ts",
     "sandbox:xof": "bun run scripts/probe-bachs-xof.ts",
     "sandbox:pay": "bun run scripts/bachs-sandbox-pay.ts",
-    "sandbox:e2e": "bun run scripts/bachs-e2e.ts"
+    "sandbox:e2e": "bun run scripts/bachs-e2e.ts",
+    "bachs:preflight": "bun run scripts/bachs-preflight.ts"
   },
   "peerDependencies": {
     "@nestjs/common": "^11",

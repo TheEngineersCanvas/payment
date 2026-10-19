@@ -15,11 +15,14 @@ Live Bachs sandbox validation, plus the defects it found.
 - **`payments.list()` dropped the channel on Bachs.** List items send `payment_method` as `{ type, brand, last4 }` while retrieve sends `"NGN_CARD"`; the mapper reads both and degrades unknown shapes to `undefined` instead of throwing.
 - **The settlement lookup could be asked for a checkout id.** `GET /v1/payments/charges/{id}` returns `404` for a `chk_` id; the adapter now skips the lookup and falls back to the charge currency.
 - **Health checks swallowed their failure reason.** Both adapters log the code, status and message when a probe fails.
+- **The Next.js webhook example now declares `runtime = "nodejs"` and `dynamic = "force-dynamic"`.** The SDK imports `node:crypto`, so the Edge runtime cannot serve the route; the signature is read from the forwarded headers rather than pre-extracted.
 - **The Next.js catalog-checkout example passed `amount` with `products`**, which the RC15 union rejects. Examples are now type-checked in CI (`tsconfig.examples.json`), so this class of drift fails the build.
 - **`createMockClient({ provider: "bachs" })` pointed at Paystack's host.** The recorded URLs now name the provider under test.
 
 ### Added
 
+- **`bun run bachs:preflight`** — production readiness check for a Bachs + NGN account: key/host match, NGN acceptance and collection methods, balance/settlement currency (the value that decides refund currency), webhook secret and endpoint subscriptions, capabilities, and the NGN bank list. Refuses a live key without `BACHS_CONFIRM_LIVE=1`.
+- **`docs/integration-checklist.md`** — production checklist for a Next.js app on Bachs/NGN: runtime requirements, raw-body/route config, durable webhook dedupe, refund currency rules, go-live order, monitoring.
 - **Live sandbox validation suite** — `tests/integration/bachs.spec.ts` (32 assertions) and `bun run test:sandbox`, skipped without `BACHS_SECRET_KEY`.
 - **Full lifecycle script** — `bun run sandbox:e2e`: initialize → verify → real hosted-checkout payment (Chromium + sandbox test card) → fetch → settlement-currency partial refund → payout destination → quote → payout → signed webhook → cleanup. 15/15 on 2026-10-19.
 - **Probe scripts** — `sandbox:probe` (contract questions), `sandbox:money` (per-currency precision), `sandbox:xof` (the exponent question).

@@ -6,7 +6,7 @@
 
 ## Current Sprint
 
-v0.1.0-RC16 — live Bachs sandbox validation
+v0.1.0-RC16 — production integration readiness (Bachs + NGN + Next.js)
 
 ## Completed Features
 
@@ -18,15 +18,23 @@ v0.1.0-RC16 — live Bachs sandbox validation
 
 ## Current Feature
 
-RC16 is complete and green (`bun check-types` incl. examples, `bun run lint`, `bun run test`, `bun run test:sandbox` against the live sandbox, `bun run check:docs`, `bun run verify`). Awaiting owner review and commit.
+**Production integration handoff for a Next.js app on Bachs + Naira.** `bun run
+bachs:preflight` checks the consumer's account end to end (key/host, NGN
+acceptance and collection methods, balance/settlement currency, webhook secret
+and event subscriptions, capabilities, bank list), and
+`docs/integration-checklist.md` is the closed checklist for the project.
+Paystack is paused by owner decision; the active target is Bachs only.
+
+RC16 code is complete and green (`bun check-types` incl. examples, `bun run lint`, `bun run test`, `bun run test:sandbox` against the live sandbox, `bun run check:docs`, `bun run verify`). Awaiting owner review and commit.
 
 **Live validation (2026-10-19):** `bun run sandbox:e2e` passed 15/15 steps against `sandbox-api.bachs.io` — initialize → verify → real browser payment → fetch → settlement-currency partial refund → payout destination → quote → payout → signed webhook. The run found a **live money bug**: Bachs stores two decimals for XOF/XAF (ISO says zero), so the SDK had been sending those amounts at 1/100; fixed and pinned by a regression test. Details and the runbook: `docs/bachs-sandbox-validation.md`.
 
 ## Next Planned Feature
 
-1. **Paystack test-mode validation** — the RC15 mapper changes (transfer recipients, refund `transaction` shape, camelCase timestamps) are covered by vendor-copied fixtures, not a live run. Needs `PAYSTACK_SECRET_KEY`.
-2. **Optional follow-ups** — schedule `test:sandbox`; direct tests for the four thin use-cases (#37); decide on `sideEffects`; adopt or decline the remaining publint suggestion; `HttpRequest.provider` for shared custom clients.
-3. **v1.0.0 gate** — Bachs: ✅ validated. Paystack: pending upload of a test-mode run.
+1. **Consumer integration (Bachs + NGN, Next.js)** — run `bachs:preflight` with the live key, register the webhook endpoint, then follow the go-live sequence in `docs/integration-checklist.md`. Two items need their account: one NGN-native partial refund (debt #41) and a subscription lifecycle cycle (debt #42).
+2. **Paystack test-mode validation (paused)** — the RC15 mapper changes are covered by vendor-copied fixtures, not a live run. Needs `PAYSTACK_SECRET_KEY`.
+3. **Optional follow-ups** — schedule `test:sandbox`; direct tests for the four thin use-cases (#37); decide on `sideEffects`; adopt or decline the remaining publint suggestion; `HttpRequest.provider` for shared custom clients.
+4. **v1.0.0 gate** — Bachs: ✅ validated (NGN-native refund and subscription cycle pending the consumer account). Paystack: paused.
 
 ## Known Blockers
 
