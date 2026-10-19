@@ -65,13 +65,25 @@
     "LICENSE",
     "llms.txt",
     "public-api.json",
-    "docs/agents/cookbook.md"
+    "docs/agents/cookbook.md",
+    "docs/public-api.md",
+    "docs/bachs-guide.md",
+    "docs/bachs-sandbox-validation.md",
+    "docs/security.md",
+    "docs/architecture.md",
+    "docs/migration-guide.md",
+    "docs/versioning.md",
+    "docs/api-stability.md",
+    "docs/concurrency.md",
+    "docs/performance.md",
+    "docs/extension-guide.md",
+    "docs/provider-guide.md"
   ],
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "check-types": "tsc --noEmit",
+    "check-types": "tsc --noEmit && tsc --noEmit -p tsconfig.examples.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -81,7 +93,13 @@
     "lint:fix": "eslint --fix src/ tests/",
     "verify": "bash scripts/verify-build.sh",
     "prepublishOnly": "npm run verify",
-    "check:docs": "bun run scripts/check-docs-snippets.ts"
+    "check:docs": "bun run scripts/check-docs-snippets.ts",
+    "test:sandbox": "vitest run tests/integration/bachs.spec.ts",
+    "sandbox:probe": "bun run scripts/probe-bachs-sandbox.ts",
+    "sandbox:money": "bun run scripts/probe-bachs-money.ts",
+    "sandbox:xof": "bun run scripts/probe-bachs-xof.ts",
+    "sandbox:pay": "bun run scripts/bachs-sandbox-pay.ts",
+    "sandbox:e2e": "bun run scripts/bachs-e2e.ts"
   },
   "peerDependencies": {
     "@nestjs/common": "^11",
@@ -110,6 +128,7 @@
     "@vitest/coverage-v8": "3.2.7",
     "eslint": "^10.7.0",
     "eslint-plugin-boundaries": "^7.0.2",
+    "playwright-core": "^1.64.1",
     "rxjs": "^7",
     "tsup": "^8",
     "typescript": "^5",
