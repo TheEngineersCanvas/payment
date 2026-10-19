@@ -19,7 +19,8 @@ import type { Customer } from "../../../domain/customer/customer.js";
 import type { PortalSession } from "../../../domain/customer/portal-session.js";
 import type { Product } from "../../../domain/product/product.js";
 import type { Subscription } from "../../../domain/subscription/subscription.js";
-import { ProviderError } from "../../../errors/provider-error.js";
+import { mapMapperError } from "../../../shared/errors/mapper-error.js";
+import { resolveBachsPagination } from "./bachs-pagination.js";
 import type { PaymentError } from "../../../errors/payment-error.js";
 import { err, ok, type Result } from "../../../shared/result/result.js";
 import type { BachsConnection } from "./bachs-connection.js";
@@ -48,8 +49,6 @@ import type {
   BachsSubscriptionResponse,
 } from "./bachs-types.js";
 
-const DEFAULT_PAGE_SIZE = 50;
-
 /**
  * Catalog, subscription, customer, and portal operations for Bachs.
  *
@@ -71,7 +70,8 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
   }
 
   async listProducts(query: ProductListQuery): Promise<Result<Page<Product>, PaymentError>> {
-    const params = new URLSearchParams({ limit: String(query.limit ?? DEFAULT_PAGE_SIZE) });
+    const { limit } = resolveBachsPagination({ perPage: query.limit, cursor: query.cursor });
+    const params = new URLSearchParams({ limit: String(limit) });
     if (query.cursor) params.set("cursor", query.cursor);
     if (query.includeArchived) params.set("include_archived", "true");
 
@@ -82,7 +82,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/products?${params.toString()}`,
       "list products response",
     );
-    return response.ok ? ok(mapBachsProductListResponse(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsProductListResponse, "list products response")
+      : response;
   }
 
   async fetchProduct(id: string): Promise<Result<Product, PaymentError>> {
@@ -92,7 +94,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/products/${encodeURIComponent(id)}`,
       "fetch product response",
     );
-    return response.ok ? ok(mapBachsProduct(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsProduct, "product response")
+      : response;
   }
 
   async createProduct(input: CreateProductInput): Promise<Result<Product, PaymentError>> {
@@ -103,7 +107,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       "create product response",
       buildBachsCreateProduct(input),
     );
-    return response.ok ? ok(mapBachsProduct(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsProduct, "product response")
+      : response;
   }
 
   async updateProduct(id: string, input: UpdateProductInput): Promise<Result<Product, PaymentError>> {
@@ -114,7 +120,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       "update product response",
       buildBachsUpdateProduct(input),
     );
-    return response.ok ? ok(mapBachsProduct(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsProduct, "product response")
+      : response;
   }
 
   async archiveProduct(id: string): Promise<Result<Product, PaymentError>> {
@@ -124,7 +132,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/products/${encodeURIComponent(id)}/archive`,
       "archive product response",
     );
-    return response.ok ? ok(mapBachsProduct(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsProduct, "product response")
+      : response;
   }
 
   async unarchiveProduct(id: string): Promise<Result<Product, PaymentError>> {
@@ -134,14 +144,16 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/products/${encodeURIComponent(id)}/unarchive`,
       "unarchive product response",
     );
-    return response.ok ? ok(mapBachsProduct(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsProduct, "product response")
+      : response;
   }
 
   async listSubscriptions(query: SubscriptionListQuery): Promise<Result<Page<Subscription>, PaymentError>> {
-    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const { limit, offset } = resolveBachsPagination({ page: query.page, perPage: query.limit });
     const params = new URLSearchParams({
       limit: String(limit),
-      offset: String(((query.page ?? 1) - 1) * limit),
+      offset: String(offset),
     });
     if (query.customerId) params.set("customer_id", query.customerId);
     if (query.status) params.set("status", query.status);
@@ -153,7 +165,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/subscriptions?${params.toString()}`,
       "list subscriptions response",
     );
-    return response.ok ? ok(mapBachsSubscriptionListResponse(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsSubscriptionListResponse, "list subscriptions response")
+      : response;
   }
 
   async fetchSubscription(id: string): Promise<Result<Subscription, PaymentError>> {
@@ -163,7 +177,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/subscriptions/${encodeURIComponent(id)}`,
       "fetch subscription response",
     );
-    return response.ok ? ok(mapBachsSubscription(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsSubscription, "subscription response")
+      : response;
   }
 
   async updateSubscription(
@@ -177,7 +193,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       "update subscription response",
       buildBachsUpdateSubscription(input),
     );
-    return response.ok ? ok(mapBachsSubscription(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsSubscription, "subscription response")
+      : response;
   }
 
   async cancelSubscription(
@@ -195,14 +213,16 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       "cancel subscription response",
       buildBachsCancelSubscription(input),
     );
-    return response.ok ? ok(mapBachsSubscription(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsSubscription, "subscription response")
+      : response;
   }
 
   async listCustomers(query: CustomerListQuery): Promise<Result<Page<Customer>, PaymentError>> {
-    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const { limit, offset } = resolveBachsPagination({ page: query.page, perPage: query.limit });
     const params = new URLSearchParams({
       limit: String(limit),
-      offset: String(((query.page ?? 1) - 1) * limit),
+      offset: String(offset),
     });
     if (query.search) params.set("search", query.search);
 
@@ -213,7 +233,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/customers?${params.toString()}`,
       "list customers response",
     );
-    return response.ok ? ok(mapBachsCustomerListResponse(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsCustomerListResponse, "list customers response")
+      : response;
   }
 
   async fetchCustomer(id: string): Promise<Result<Customer, PaymentError>> {
@@ -223,7 +245,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/customers/${encodeURIComponent(id)}`,
       "fetch customer response",
     );
-    return response.ok ? ok(mapBachsCustomer(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsCustomer, "customer response")
+      : response;
   }
 
   async createCustomer(input: CreateCustomerInput): Promise<Result<Customer, PaymentError>> {
@@ -234,7 +258,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       "create customer response",
       buildBachsCreateCustomer(input),
     );
-    return response.ok ? ok(mapBachsCustomer(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsCustomer, "customer response")
+      : response;
   }
 
   async updateCustomer(id: string, input: UpdateCustomerInput): Promise<Result<Customer, PaymentError>> {
@@ -245,7 +271,9 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       "update customer response",
       buildBachsUpdateCustomer(input),
     );
-    return response.ok ? ok(mapBachsCustomer(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsCustomer, "customer response")
+      : response;
   }
 
   async createPortalSession(customerId: string): Promise<Result<PortalSession, PaymentError>> {
@@ -256,7 +284,21 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
       `/v1/customers/${encodeURIComponent(customerId)}/portal-sessions`,
       "create portal session response",
     );
-    return response.ok ? ok(mapBachsPortalSession(response.value)) : response;
+    return response.ok
+      ? this.mapped(response.value, mapBachsPortalSession, "create portal session response")
+      : response;
+  }
+
+  private mapped<T, U>(
+    value: T,
+    mapper: (value: T) => U,
+    context: string,
+  ): Result<U, PaymentError> {
+    try {
+      return ok(mapper(value));
+    } catch (e) {
+      return err(mapMapperError(e, { provider: "bachs", context }));
+    }
   }
 
   private async request<T>(
@@ -280,12 +322,7 @@ export class BachsSubscriptionClient implements SubscriptionProvider {
     try {
       return ok(JSON.parse(result.value.body) as T);
     } catch (e) {
-      return err(
-        new ProviderError(
-          `Failed to parse ${context}: ${e instanceof Error ? e.message : String(e)}`,
-          { provider: "bachs", httpStatus: 502, isRetryable: false },
-        ),
-      );
+      return err(mapMapperError(e, { provider: "bachs", context }));
     }
   }
 }

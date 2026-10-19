@@ -25,6 +25,7 @@ export function mapRefundResultToRefund(
     amount: result.amount,
     reason: result.reason,
     status,
+    ...(result.providerStatus ? { providerStatus: result.providerStatus } : {}),
     initiatedAt: result.createdAt,
     completedAt: result.completedAt,
     failureReason: result.status === "failed" ? result.reason : undefined,

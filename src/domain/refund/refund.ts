@@ -10,6 +10,8 @@ export interface Refund {
   readonly amount: Money;
   readonly reason: string;
   readonly status: RefundStatus;
+  /** The provider's own status string when it cannot be expressed as a `RefundStatus`. */
+  readonly providerStatus?: string;
   readonly initiatedAt: Date;
   readonly completedAt?: Date;
   readonly failureReason?: string;

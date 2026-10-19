@@ -212,6 +212,12 @@ export interface BachsPaymentResponse {
 }
 
 /** Item shape returned by `GET /v1/payments`. */
+export interface BachsPaymentMethodInfo {
+  readonly type?: string | null;
+  readonly brand?: string | null;
+  readonly last4?: string | null;
+}
+
 export interface BachsPaymentListItemResponse {
   readonly status: string;
   readonly amount: string;
@@ -226,6 +232,12 @@ export interface BachsPaymentListItemResponse {
   readonly settlement_amount?: string | null;
   readonly settlement_currency?: string | null;
   readonly fee?: string | null;
+  /**
+   * Retrieve returns a corridor string (`"NGN_CARD"`); list items return an
+   * object (`{ type: "ngn_card", brand, last4 }`). Verified against the
+   * sandbox on 2026-10-19.
+   */
+  readonly payment_method?: string | BachsPaymentMethodInfo | null;
   readonly meta?: Readonly<Record<string, unknown>> | null;
   readonly transaction_date?: string | null;
   readonly completed_at?: string | null;
@@ -256,9 +268,19 @@ export type BachsPaymentListResponse = BachsListResponse<BachsPaymentListItemRes
 export interface BachsCreateRefundRequest {
   readonly charge_id: string;
   readonly reference: string;
+  /**
+   * Partial refund amount in the charge **settlement** currency (Bachs'
+   * documented unit). Omit to refund the full remaining refundable balance.
+   */
   readonly amount?: string;
   readonly reason?: string;
   readonly fee_bearer?: "org" | "customer";
+  /**
+   * The refund body carries its own idempotency key: "If you send the same
+   * idempotency_key twice for the same charge, the second request returns the
+   * existing refund."
+   */
+  readonly idempotency_key?: string;
 }
 
 export interface BachsRefundResponse {
@@ -292,6 +314,10 @@ export interface BachsCreatePayoutDestinationRequest {
   readonly mobile_provider?: string;
   readonly wallet_address?: string;
   readonly network?: string;
+  /** UK sort code; Bachs also accepts it as `routing_number` for some countries. */
+  readonly sort_code?: string;
+  readonly routing_number?: string;
+  readonly scheme?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
@@ -318,10 +344,43 @@ export interface BachsPayoutDestinationResponse {
 
 export interface BachsCreatePayoutRequest {
   readonly destination: string;
+  /** Destination-currency amount. Mutually exclusive with `quote_id`. */
   readonly amount?: string;
+  /** from `POST /v1/payouts/quotes`; required when the payout currency differs from the balance currency. */
   readonly quote_id?: string;
+  /** Up to 128 characters. */
   readonly reference?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface BachsPayoutQuoteRequest {
+  readonly from_currency: string;
+  readonly to_currency: string;
+  readonly amount: string;
+}
+
+export interface BachsPayoutQuoteResponse {
+  readonly quote_id: string;
+  readonly from_currency: string;
+  readonly to_currency: string;
+  readonly from_amount: string;
+  readonly to_amount: string;
+  readonly exchange_rate: string;
+  readonly expires_at: string;
+}
+
+/**
+ * `GET /v1/payments/charges/{charge_id}`. The only endpoint that publishes the
+ * settlement side of a charge, which is the currency a partial refund is
+ * sized in.
+ */
+export interface BachsChargeStatusResponse {
+  readonly charge_id: string;
+  readonly status: string;
+  readonly amount?: string | null;
+  readonly currency?: string | null;
+  readonly settlement_currency?: string | null;
+  readonly settlement_amount?: string | null;
 }
 
 export interface BachsPayoutResponse {

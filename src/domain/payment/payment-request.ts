@@ -16,17 +16,15 @@ export interface PaymentRequestItem {
   readonly amount?: Money;
 }
 
-export interface PaymentRequest {
-  readonly amount: Money;
+/**
+ * What to charge. Exactly one of `amount` and `products` — a provider either
+ * charges an explicit amount (one-off) or prices a catalog cart, which is how
+ * a subscription starts. Passing both is a type error rather than a silently
+ * ignored field.
+ */
+interface PaymentRequestBase {
   readonly customer: CustomerReference;
   readonly reference: PaymentReference;
-  /**
-   * Catalog items to charge. When present, a provider that supports catalog
-   * checkouts (Bachs) builds the checkout from the cart instead of `amount`,
-   * which is what starts a subscription — Bachs requires a recurring catalog
-   * product for a recurring checkout. `amount` is ignored on that path.
-   */
-  readonly products?: ReadonlyArray<PaymentRequestItem>;
   readonly callbackUrl?: string;
   readonly channels?: ReadonlyArray<PaymentChannel>;
   readonly metadata?: Metadata;
@@ -34,3 +32,18 @@ export interface PaymentRequest {
   readonly idempotencyKey?: string;
   readonly correlationId?: string;
 }
+
+export type PaymentRequest =
+  | (PaymentRequestBase & {
+      readonly amount: Money;
+      readonly products?: undefined;
+    })
+  | (PaymentRequestBase & {
+      /**
+       * Catalog items to charge. Providers with catalog support build the
+       * checkout from the cart; the total is provider-priced and reported once
+       * the payment exists.
+       */
+      readonly products: ReadonlyArray<PaymentRequestItem>;
+      readonly amount?: undefined;
+    });

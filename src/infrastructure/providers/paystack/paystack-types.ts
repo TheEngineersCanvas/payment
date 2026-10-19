@@ -89,9 +89,20 @@ export interface PaystackLog {
   readonly errors: number;
 }
 
+export interface PaystackWebhookData extends Partial<PaystackTransactionData> {
+  readonly id?: number;
+  readonly createdAt?: string;
+  readonly created_at?: string;
+}
+
+/**
+ * Paystack sends no event id. `data` is a different object per event family
+ * (some carry a transaction, some only a customer or a refund), so it is
+ * declared permissively.
+ */
 export interface PaystackWebhookEvent {
   readonly event: string;
-  readonly data: PaystackTransactionData;
+  readonly data: PaystackWebhookData;
 }
 
 export interface PaystackRefundResponse {
@@ -102,12 +113,22 @@ export interface PaystackRefundResponse {
 
 export interface PaystackRefundData {
   readonly id: number;
-  readonly transaction: PaystackTransactionData;
+  /**
+   * Create Refund returns the transaction as an object; Fetch Refund and List
+   * Refunds return it as a numeric id. Both are documented shapes.
+   */
+  readonly transaction: number | { readonly id?: number } | null;
   readonly amount: number;
   readonly currency: string;
   readonly status: string;
-  readonly merchant_note: string;
-  readonly customer_note: string;
-  readonly createdAt: string;
-  readonly updatedAt: string;
+  readonly merchant_note: string | null;
+  readonly customer_note?: string | null;
+  readonly refunded_at?: string | null;
+  readonly expected_at?: string | null;
+  readonly deducted_amount?: number | null;
+  /** Documented casing on Create/Fetch; List Refunds uses the snake form. */
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
+  readonly created_at?: string;
+  readonly updated_at?: string;
 }

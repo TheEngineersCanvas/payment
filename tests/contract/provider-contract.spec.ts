@@ -40,7 +40,10 @@ function createAdapter(http: MockHttpClient): PaystackAdapter {
   });
 }
 
-function createBaseRequest(overrides?: Partial<PaymentRequest>): PaymentRequest {
+/** `PaymentRequest` is a discriminated union, so overrides apply to the one-off shape. */
+type OneOffPaymentRequest = Extract<PaymentRequest, { amount: Money }>;
+
+function createBaseRequest(overrides?: Partial<OneOffPaymentRequest>): OneOffPaymentRequest {
   return {
     amount: Money({ amount: 5000000, currency: "NGN" }),
     reference: PaymentReference("order-9001"),
@@ -72,8 +75,8 @@ describe("Provider contract — Paystack", () => {
         expect(result.value.status.kind).toBe("initialized");
         expect(result.value.authorizationUrl).toBe("https://checkout.paystack.com/0peioxfhpn");
         expect(result.value.reference).toBe("order-9001");
-        expect(result.value.amount.amount).toBe(5000000);
-        expect(result.value.amount.currency).toBe("NGN");
+        expect(result.value.amount?.amount).toBe(5000000);
+        expect(result.value.amount?.currency).toBe("NGN");
       }
     });
 
@@ -88,9 +91,11 @@ describe("Provider contract — Paystack", () => {
     });
 
     it("rejects catalog checkouts it cannot serve", async () => {
-      const result = await adapter.initialize(
-        createBaseRequest({ products: [{ productId: "prod_abc123", quantity: 1 }] }),
-      );
+      const result = await adapter.initialize({
+        reference: PaymentReference("order-9001"),
+        customer: { kind: "new", email: "test@example.com" },
+        products: [{ productId: "prod_abc123", quantity: 1 }],
+      });
 
       expect(result.ok).toBe(false);
       if (result.ok) return;
@@ -196,7 +201,7 @@ describe("Provider contract — Paystack", () => {
 
       const result = await adapter.refund({
         paymentId: "3811142484",
-        amount: 5000000,
+        amount: Money({ amount: 5000000, currency: "NGN" }),
         reason: "Customer request",
         reference: "corr-xyz",
       });
@@ -227,18 +232,23 @@ describe("Provider contract — Paystack", () => {
 
   describe("fetchRefund", () => {
     it("returns a RefundResult on success", async () => {
-      http.on("GET", "https://api.paystack.co/refund/500", {
+      // The GET shape is not the POST shape: `transaction` is a numeric id on
+      // Fetch Refund and an object on Create Refund. Using the create fixture
+      // here is what let `paymentId: "undefined"` ship.
+      http.on("GET", "https://api.paystack.co/refund/1", {
         status: 200,
-        body: loadFixture("paystack-refund.json"),
+        body: loadFixture("paystack-refund-fetch.json"),
       });
 
-      const result = await adapter.fetchRefund!("500");
+      const result = await adapter.fetchRefund!("1");
 
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.value.status).toBe("succeeded");
-        expect(result.value.id).toBe("500");
-        expect(result.value.paymentId).toBe("3811142484");
+        expect(result.value.id).toBe("1");
+        expect(result.value.paymentId).toBe("1641");
+        expect(result.value.amount).toEqual({ amount: 500000, currency: "NGN" });
+        expect(Number.isNaN(result.value.createdAt.getTime())).toBe(false);
       }
     });
 
@@ -281,13 +291,36 @@ describe("Provider contract — Paystack", () => {
       expect(result.ok).toBe(false);
     });
 
-    it("returns error for missing signature header", async () => {
+    it("returns error for missing signature header and no fallback", async () => {
       const result = await adapter.parseWebhook(
         {},
         loadFixture("paystack-webhook.json"),
       );
 
       expect(result.ok).toBe(false);
+    });
+
+    it("accepts the signature as a fallback when the caller extracted it already", async () => {
+      const rawBody = loadFixture("paystack-webhook.json");
+      const signature = createHmac("sha512", WEBHOOK_SECRET).update(rawBody).digest("hex");
+
+      const result = await adapter.parseWebhook({}, rawBody, signature);
+
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.value.type).toBe("payment.succeeded");
+    });
+
+    it("prefers the header over the fallback", async () => {
+      const rawBody = loadFixture("paystack-webhook.json");
+      const signature = createHmac("sha512", WEBHOOK_SECRET).update(rawBody).digest("hex");
+
+      const result = await adapter.parseWebhook(
+        { "x-paystack-signature": signature },
+        rawBody,
+        "bad-signature",
+      );
+
+      expect(result.ok).toBe(true);
     });
   });
 });

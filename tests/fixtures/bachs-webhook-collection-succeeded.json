@@ -1,22 +1,27 @@
 {
-  "id": "evt_3ab4e0d5d27445cf8a52ab3d8cb8f0b1",
+  "id": "evt_d568b76b092afc6703af20bf4dc58b4c",
   "type": "collection.succeeded",
-  "created_at": "2026-09-22T10:41:18.402Z",
-  "organization_id": "acct_7KpQ2mNv4XbR9dLc",
+  "created_at": "2026-10-19T11:27:14.521408+00:00",
+  "organization_id": "acct_TFHV0LcAxSzxvw36",
   "data": {
-    "charge_id": "ch_1a2b3c4d5e6f",
-    "checkout_id": "chk_1M2N3o4P5q6R7s8T",
-    "reference": "order-9001",
+    "charge_id": "ch_e3dbf79d81d54d2bb5f20c25a69f02ab",
+    "checkout_id": "chk_c08JI3JozeV3sq1H",
+    "payment_method_details": null,
+    "reference": "sdk-e2e-2026-10-19T11-26-27-285Z",
     "status": "SUCCEEDED",
-    "amount": "75000.00",
+    "amount": "100.00",
     "currency": "NGN",
-    "settlement_amount": "73875.00",
-    "settlement_currency": "NGN",
-    "processing_fee": "1125.00",
-    "processing_fee_currency": "NGN",
+    "settlement_amount": "None",
+    "settlement_currency": "USD",
+    "processing_fee": null,
+    "processing_fee_currency": null,
     "fee_bearer": "merchant",
-    "product_cart": [{ "product_id": "prod_1a2b3c", "quantity": 1 }],
-    "customer": { "id": "cust_xyz789", "email": "jane@example.com", "name": "Jane Doe" },
-    "metadata": { "order_id": "ORD-9001" }
+    "product_cart": null,
+    "customer": {
+      "id": "cust_e74b8421555e4cdba860ba54bbd69afb",
+      "email": "sdk-e2e-2026-10-19t11-26-27-285z@example.com",
+      "name": "SDK E2E"
+    },
+    "metadata": {}
   }
 }

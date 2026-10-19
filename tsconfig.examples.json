@@ -1,0 +1,16 @@
+{
+  // The examples are documentation that runs: they import the real public API,
+  // so a type break in the SDK (a discriminated union, a renamed field) must
+  // fail CI here rather than in a reader's editor.
+  //
+  // Framework modules are declared in examples/framework-stubs.d.ts, which makes
+  // handler parameters implicitly `any`; that is the one relaxation. Everything
+  // else stays strict, because the `if (!result.ok) return result.error`
+  // narrowing pattern the examples teach only works with strictNullChecks.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noImplicitAny": false
+  },
+  "include": ["examples/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -1,4 +1,7 @@
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { Clock } from "../../../application/ports/clock.js";
 import { parseBachsWebhook } from "./bachs-webhook.js";
@@ -186,5 +189,63 @@ describe("parseBachsWebhook", () => {
     if (!result.ok) return;
     expect(result.value.payload["charge_id"]).toBe("ch_1a2b3c4d5e6f");
     expect(result.value.raw["organization_id"]).toBe("acct_7KpQ2mNv4XbR9dLc");
+  });
+});
+
+const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../tests/fixtures");
+
+function realPayload(name: string): string {
+  return readFileSync(resolve(FIXTURES, name), "utf-8").trimEnd();
+}
+
+/**
+ * Deliveries captured from the live Bachs sandbox (2026-10-19). They carry
+ * details the published docs do not spell out — uppercase `status`, `charge_id`
+ * instead of `payment_id`, and `settlement_amount: "None"` — so parsing them is
+ * the only way to know the mapper survives a real payload.
+ *
+ * The endpoint secret from that sandbox is not committed; each case is re-signed
+ * with a test secret, which still exercises the real body bytes.
+ */
+describe("parseBachsWebhook — real captured deliveries", () => {
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    ["bachs-webhook-collection-succeeded.json", "payment.succeeded"],
+    ["bachs-webhook-checkout-completed.json", "checkout.completed"],
+    ["bachs-webhook-customer.created.json", "customer.created"],
+  ];
+
+  for (const [file, expectedType] of cases) {
+    it(`parses ${file} and maps it to ${expectedType}`, () => {
+      const body = realPayload(file);
+      const result = parse(
+        {
+          "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}`,
+        },
+        body,
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.type).toBe(expectedType);
+      expect(result.value.originalType).toBe(JSON.parse(body).type);
+      expect(result.value.id).toBe(JSON.parse(body).id);
+      expect(Number.isNaN(result.value.createdAt.getTime())).toBe(false);
+    });
+  }
+
+  it("keeps the provider payload byte-for-byte", () => {
+    const body = realPayload("bachs-webhook-collection-succeeded.json");
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // `settlement_amount` is the literal string "None" in the real payload;
+    // the webhook layer must pass it through rather than money-parse it.
+    const payload = result.value.payload as { charge_id?: string; settlement_amount?: string };
+    expect(payload.charge_id).toBe("ch_e3dbf79d81d54d2bb5f20c25a69f02ab");
+    expect(payload.settlement_amount).toBe("None");
   });
 });

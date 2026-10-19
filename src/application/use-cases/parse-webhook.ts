@@ -17,7 +17,12 @@ export interface ParseWebhookDeps {
 
 export interface ParseWebhookInput {
   readonly rawBody: string | Uint8Array;
-  readonly signature: string;
+  /**
+   * Optional single-value signature. Four adapters read the provider's own
+   * header from `headers`; Paystack accepts this as a fallback when the
+   * caller already extracted `x-paystack-signature`.
+   */
+  readonly signature?: string;
   readonly headers?: Readonly<Record<string, string | readonly string[] | undefined>>;
 }
 
@@ -42,6 +47,7 @@ export async function parseWebhook(
   const result = await deps.provider.parseWebhook(
     joinHeaders(input.headers ?? {}),
     bodyString,
+    input.signature,
   );
 
   if (!result.ok) {

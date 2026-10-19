@@ -41,7 +41,12 @@ export class MockHttpClient implements HttpClient {
     }
 
     for (const [storedKey, response] of this.responses.entries()) {
-      const [_method, urlPattern] = storedKey.split(":");
+      // Split on the first colon only: a stored key is `METHOD:url`, and a
+      // full-URL pattern contains colons of its own (`https://…`). Splitting
+      // on every colon used to reduce the pattern to `"https"`, which matched
+      // every request and turned the first full-URL stub into a catch-all.
+      const separator = storedKey.indexOf(":");
+      const urlPattern = separator >= 0 ? storedKey.slice(separator + 1) : "";
       if (urlPattern && request.url.includes(urlPattern)) {
         return this.buildResponse(response);
       }

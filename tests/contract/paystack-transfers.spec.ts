@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { PaystackAdapter } from "../../src/infrastructure/providers/paystack/paystack-adapter.js";
 import { Money } from "../../src/domain/money/money.js";
+import { ValidationError } from "../../src/errors/validation-error.js";
 import type { ProviderConfig } from "../../src/application/ports/provider-factory.js";
 import { HmacWebhookVerifier } from "../../src/infrastructure/webhook/hmac-webhook-verifier.js";
 import { MockHttpClient } from "../../src/infrastructure/http/mock-http-client.js";
@@ -11,6 +12,11 @@ import { InMemoryEventBus } from "../../src/infrastructure/event-bus/in-memory-e
 
 const BASE_URL = "https://api.paystack.co";
 const WEBHOOK_SECRET = "whsec_test_123";
+/**
+ * Paystack documents transfer references as 16-50 characters of lowercase
+ * letters, digits, `-` and `_`.
+ */
+const VALID_REFERENCE = "payout_2026_08_07_0012";
 
 function createAdapter(http: MockHttpClient): PaystackAdapter {
   const config: ProviderConfig = {
@@ -28,22 +34,47 @@ function createAdapter(http: MockHttpClient): PaystackAdapter {
   });
 }
 
+/** Verified against https://paystack.com/docs/api/transfer/ (Fetch Transfer sample). */
+const recipientData = {
+  active: true,
+  createdAt: "2021-10-21T11:08:04.000Z",
+  currency: "NGN",
+  description: null,
+  domain: "test",
+  id: 19643784,
+  integration: 463433,
+  metadata: null,
+  name: "Abbey Baker",
+  recipient_code: "RCP_rjs1szi4ax5hoeo",
+  type: "nuban",
+  updatedAt: "2023-03-29T08:39:39.000Z",
+  is_deleted: false,
+  details: {
+    account_number: "0123456789",
+    account_name: "Abbey Baker",
+    bank_code: "058",
+    bank_name: "Guaranty Trust Bank",
+  },
+};
+
 const transferData = {
-  id: 123,
-  integration: 1,
+  id: 451930323,
+  integration: 463433,
   domain: "test",
   amount: 500000,
   currency: "NGN",
   source: "balance",
   reason: "Monthly payout",
-  recipient: 1,
+  recipient: recipientData,
   status: "success",
-  transfer_code: "TRF_abc123",
-  reference: "payout-001",
+  transfer_code: "TRF_fpmd0l8uta8upow7",
+  reference: VALID_REFERENCE,
   failures: null,
-  transferred_at: "2026-08-07T15:00:00.000Z",
-  created_at: "2026-08-07T14:30:00.000Z",
-  updated_at: "2026-08-07T15:00:00.000Z",
+  transferred_at: null,
+  createdAt: "2024-02-01T08:32:21.000Z",
+  updatedAt: "2024-02-01T08:34:07.000Z",
+  fee_charged: 1000,
+  fees_breakdown: null,
 };
 
 describe("Paystack transfer surface", () => {
@@ -61,7 +92,7 @@ describe("Paystack transfer surface", () => {
       body: JSON.stringify({
         status: true,
         message: "ok",
-        data: [{ id: 1, name: "Access Bank", code: "044", currency: "NGN" }],
+        data: [{ id: 1, name: "Access Bank", code: "044", currency: "NGN", active: true }],
       }),
     });
 
@@ -71,6 +102,38 @@ describe("Paystack transfer surface", () => {
     if (!result.ok) return;
     expect(result.value).toEqual([{ code: "044", name: "Access Bank", currency: "NGN" }]);
     expect(http.getRequests()[0]!.url).toContain("currency=NGN");
+  });
+
+  it("follows the bank cursor so a full bank list is not silently truncated", async () => {
+    const pageTwoCursor = "YmFuazoxMDA=";
+    http.on("GET", `${BASE_URL}/bank?currency=NGN&perPage=100&use_cursor=true`, {
+      status: 200,
+      body: JSON.stringify({
+        status: true,
+        message: "ok",
+        data: [{ id: 1, name: "Access Bank", code: "044", currency: "NGN", active: true }],
+        meta: { next: pageTwoCursor, previous: null, perPage: 100 },
+      }),
+    });
+    // URLSearchParams percent-encodes the cursor's `=`, so the stub key has to as well.
+    http.on("GET", `${BASE_URL}/bank?currency=NGN&perPage=100&use_cursor=true&next=${encodeURIComponent(pageTwoCursor)}`, {
+      status: 200,
+      body: JSON.stringify({
+        status: true,
+        message: "ok",
+        data: [{ id: 2, name: "GTBank", code: "058", currency: "NGN", active: true }],
+        meta: { next: null, previous: null, perPage: 100 },
+      }),
+    });
+
+    const result = await adapter.listBankCodes({ currency: "NGN" });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.map((bank) => bank.code)).toEqual(["044", "058"]);
+    expect(
+      http.getRequests().some((request) => request.url.includes(`next=${encodeURIComponent(pageTwoCursor)}`)),
+    ).toBe(true);
   });
 
   it("resolves an account with its bank id", async () => {
@@ -116,45 +179,24 @@ describe("Paystack transfer surface", () => {
     expect(result.error.httpStatus).toBe(422);
   });
 
-  it("creates a transfer recipient", async () => {
+  it("creates a transfer recipient with the country-specific type", async () => {
     http.on("POST", `${BASE_URL}/transferrecipient`, {
       status: 201,
-      body: JSON.stringify({
-        status: true,
-        message: "ok",
-        data: {
-          id: 1,
-          name: "John Doe",
-          type: "nuban",
-          currency: "NGN",
-          metadata: null,
-          domain: "test",
-          details: {
-            account_number: "0123456789",
-            account_name: "JOHN DOE",
-            bank_code: "044",
-            bank_name: "Access Bank",
-          },
-          active: true,
-          is_deleted: false,
-          created_at: "2026-08-07T14:30:00.000Z",
-          updated_at: "2026-08-07T14:30:00.000Z",
-          recipient_code: "RCP_abc123",
-        },
-      }),
+      body: JSON.stringify({ status: true, message: "ok", data: recipientData }),
     });
 
     const result = await adapter.createRecipient({
-      name: "John Doe",
+      name: "Abbey Baker",
       accountNumber: "0123456789",
-      bankCode: "044",
+      bankCode: "058",
       currency: "NGN",
     });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.code).toBe("RCP_abc123");
+    expect(result.value.code).toBe("RCP_rjs1szi4ax5hoeo");
     expect(result.value.accountNumber).toBe("0123456789");
+    expect(result.value.createdAt.toISOString()).toBe("2021-10-21T11:08:04.000Z");
 
     const body = JSON.parse(http.getRequests()[0]!.body ?? "{}") as {
       type?: string;
@@ -163,28 +205,49 @@ describe("Paystack transfer surface", () => {
     };
     expect(body.type).toBe("nuban");
     expect(body.account_number).toBe("0123456789");
-    expect(body.bank_code).toBe("044");
+    expect(body.bank_code).toBe("058");
   });
 
-  it("initiates a transfer from the balance", async () => {
+  it("rejects a bank recipient for a currency Paystack has no bank type for", async () => {
+    await expect(
+      adapter.createRecipient({
+        name: "Jane Doe",
+        accountNumber: "0000000000",
+        bankCode: "999",
+        currency: "KES",
+      }),
+    ).rejects.toThrow(ValidationError);
+
+    expect(http.getRequests()).toHaveLength(0);
+  });
+
+  it("initiates a transfer and resolves the beneficiary from the recipient endpoint", async () => {
     http.on("POST", `${BASE_URL}/transfer`, {
       status: 200,
-      body: JSON.stringify({ status: true, message: "ok", data: transferData }),
+      body: JSON.stringify({ status: true, message: "ok", data: { ...transferData, recipient: 19643784 } }),
+    });
+    http.on("GET", `${BASE_URL}/transferrecipient/RCP_rjs1szi4ax5hoeo`, {
+      status: 200,
+      body: JSON.stringify({ status: true, message: "ok", data: recipientData }),
     });
 
     const result = await adapter.initiateTransfer({
       amount: Money({ amount: 500000, currency: "NGN" }),
       currency: "NGN",
-      recipientCode: "RCP_abc123",
-      reference: "payout-001",
+      recipientCode: "RCP_rjs1szi4ax5hoeo",
+      reference: VALID_REFERENCE,
       reason: "Monthly payout",
     });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.id).toBe("123");
-    expect(result.value.transferCode).toBe("TRF_abc123");
-    expect(result.value.status).toEqual({ kind: "succeeded", settledAt: new Date("2026-08-07T15:00:00.000Z") });
+    expect(result.value.id).toBe("451930323");
+    expect(result.value.transferCode).toBe("TRF_fpmd0l8uta8upow7");
+    expect(result.value.recipient.name).toBe("Abbey Baker");
+    expect(result.value.recipient.accountNumber).toBe("0123456789");
+    expect(result.value.fee?.amount).toBe(1000);
+    expect(result.value.createdAt.toISOString()).toBe("2024-02-01T08:32:21.000Z");
+    expect(Number.isNaN(result.value.status.kind === "succeeded" ? result.value.status.settledAt.getTime() : 0)).toBe(false);
 
     const body = JSON.parse(http.getRequests()[0]!.body ?? "{}") as {
       source?: string;
@@ -193,11 +256,24 @@ describe("Paystack transfer surface", () => {
     };
     expect(body.source).toBe("balance");
     expect(body.amount).toBe(500000);
-    expect(body.recipient).toBe("RCP_abc123");
+    expect(body.recipient).toBe("RCP_rjs1szi4ax5hoeo");
   });
 
-  it("fetches a failed transfer with its reason", async () => {
-    http.on("GET", `${BASE_URL}/transfer/123`, {
+  it("rejects a reference shorter than the documented minimum before any request", async () => {
+    await expect(
+      adapter.initiateTransfer({
+        amount: Money({ amount: 500000, currency: "NGN" }),
+        currency: "NGN",
+        recipientCode: "RCP_rjs1szi4ax5hoeo",
+        reference: "payout-001",
+      }),
+    ).rejects.toThrow(ValidationError);
+
+    expect(http.getRequests()).toHaveLength(0);
+  });
+
+  it("fetches a failed transfer with its reason and invalid-date-free fields", async () => {
+    http.on("GET", `${BASE_URL}/transfer/451930323`, {
       status: 200,
       body: JSON.stringify({
         status: true,
@@ -206,15 +282,16 @@ describe("Paystack transfer surface", () => {
       }),
     });
 
-    const result = await adapter.fetchTransfer("123");
+    const result = await adapter.fetchTransfer("451930323");
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.status.kind).toBe("failed");
     expect(result.value.failureReason).toBe("Insufficient balance");
+    expect(Number.isNaN(result.value.createdAt.getTime())).toBe(false);
   });
 
-  it("lists transfers with pagination and a stubbed recipient", async () => {
+  it("lists transfers with the recipients embedded in the payload", async () => {
     http.on("GET", `${BASE_URL}/transfer`, {
       status: 200,
       body: JSON.stringify({
@@ -231,8 +308,9 @@ describe("Paystack transfer surface", () => {
     if (!result.ok) return;
     expect(result.value.total).toBe(1);
     expect(result.value.page).toBe(1);
-    expect(result.value.items[0]!.recipient.code).toBe("1");
-    expect(result.value.items[0]!.transferCode).toBe("TRF_abc123");
+    expect(result.value.items[0]!.recipient.code).toBe("RCP_rjs1szi4ax5hoeo");
+    expect(result.value.items[0]!.recipient.accountNumber).toBe("0123456789");
+    expect(result.value.items[0]!.transferCode).toBe("TRF_fpmd0l8uta8upow7");
   });
 
   it("propagates provider failures", async () => {
@@ -240,8 +318,8 @@ describe("Paystack transfer surface", () => {
     const result = await adapter.initiateTransfer({
       amount: Money({ amount: 500000, currency: "NGN" }),
       currency: "NGN",
-      recipientCode: "RCP_abc123",
-      reference: "payout-001",
+      recipientCode: "RCP_rjs1szi4ax5hoeo",
+      reference: VALID_REFERENCE,
     });
     expect(result.ok).toBe(false);
   });

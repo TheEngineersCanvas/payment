@@ -16,7 +16,12 @@ export interface WebhookInput {
    * but the public type avoids requiring `@types/node` of consumers.
    */
   readonly rawBody: string | Uint8Array;
-  readonly signature: string;
+  /**
+   * Optional single-value signature. Providers read their own headers; this is
+   * a fallback for callers that already extracted the value (Paystack's
+   * `x-paystack-signature`). Bachs needs the header pair, so it ignores it.
+   */
+  readonly signature?: string;
   readonly headers?: Readonly<Record<string, string | readonly string[] | undefined>>;
 }
 

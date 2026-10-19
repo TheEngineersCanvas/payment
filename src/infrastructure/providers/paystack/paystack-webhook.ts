@@ -7,12 +7,19 @@ import { mapPaystackWebhookEvent } from "./paystack-mapper.js";
 
 const SIGNATURE_HEADER = "x-paystack-signature";
 
+/**
+ * Paystack signs the raw body with HMAC-SHA512 and sends the digest in
+ * `x-paystack-signature`. `signatureFallback` exists for callers that already
+ * pulled the value out of the headers; the header always wins.
+ */
 export function parsePaystackWebhook(
   headers: Readonly<Record<string, string>>,
   rawBody: string,
   webhookSecret: string,
+  now: Date,
+  signatureFallback?: string,
 ): Result<WebhookEvent, WebhookValidationError> {
-  const signature = findHeader(headers, SIGNATURE_HEADER);
+  const signature = findHeader(headers, SIGNATURE_HEADER) ?? signatureFallback;
 
   if (!signature) {
     return err(new WebhookValidationError("Missing x-paystack-signature header"));
@@ -35,7 +42,7 @@ export function parsePaystackWebhook(
   }
 
   try {
-    const event = mapPaystackWebhookEvent(payload);
+    const event = mapPaystackWebhookEvent(payload, rawBody, now);
     return ok(event);
   } catch (e) {
     return err(new WebhookValidationError(

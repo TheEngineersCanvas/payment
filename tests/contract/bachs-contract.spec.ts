@@ -42,7 +42,10 @@ function createAdapter(http: MockHttpClient): BachsAdapter {
   });
 }
 
-function createBaseRequest(overrides?: Partial<PaymentRequest>): PaymentRequest {
+/** `PaymentRequest` is a discriminated union, so overrides apply to the one-off shape. */
+type OneOffPaymentRequest = Extract<PaymentRequest, { amount: Money }>;
+
+function createBaseRequest(overrides?: Partial<OneOffPaymentRequest>): OneOffPaymentRequest {
   return {
     amount: Money({ amount: 7500000, currency: "NGN" }),
     reference: PaymentReference("order-9001"),
@@ -243,6 +246,17 @@ describe("Provider contract — Bachs", () => {
         status: 200,
         body: loadFixture("bachs-payment-get.json"),
       });
+      http.on("GET", `${BASE_URL}/v1/payments/charges/ch_1a2b3c4d5e6f`, {
+        status: 200,
+        body: JSON.stringify({
+          charge_id: "ch_1a2b3c4d5e6f",
+          status: "succeeded",
+          amount: "75000.00",
+          currency: "NGN",
+          settlement_currency: "NGN",
+          settlement_amount: "74250.00",
+        }),
+      });
       http.on("POST", `${BASE_URL}/v1/refunds`, {
         status: 201,
         body: loadFixture("bachs-refund-create.json"),
@@ -250,7 +264,7 @@ describe("Provider contract — Bachs", () => {
 
       const result = await adapter.refund({
         paymentId: "ch_1a2b3c4d5e6f",
-        amount: 250000,
+        amount: Money({ amount: 250000, currency: "NGN" }),
         reason: "Customer requested cancellation",
         reference: "refund_9876",
       });
@@ -266,6 +280,35 @@ describe("Provider contract — Bachs", () => {
       const body = JSON.parse(refundRequest!.body ?? "{}") as { amount?: string; charge_id?: string };
       expect(body.charge_id).toBe("ch_1a2b3c4d5e6f");
       expect(body.amount).toBe("2500.00");
+    });
+
+    it("rejects a refund sized in a currency other than the settlement currency", async () => {
+      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+        status: 200,
+        body: loadFixture("bachs-payment-get.json"),
+      });
+      http.on("GET", `${BASE_URL}/v1/payments/charges/ch_1a2b3c4d5e6f`, {
+        status: 200,
+        body: JSON.stringify({
+          charge_id: "ch_1a2b3c4d5e6f",
+          status: "succeeded",
+          currency: "GHS",
+          settlement_currency: "USD",
+          settlement_amount: "50.00",
+        }),
+      });
+
+      const result = await adapter.refund({
+        paymentId: "ch_1a2b3c4d5e6f",
+        amount: Money({ amount: 250000, currency: "GHS" }),
+        reason: "Customer requested cancellation",
+        reference: "refund_9876",
+      });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toContain("USD");
+      expect(http.getRequests().some((request) => request.method === "POST")).toBe(false);
     });
 
     it("refuses to refund a charge Bachs reports as not refundable", async () => {
@@ -309,9 +352,15 @@ describe("Provider contract — Bachs", () => {
         status: 200,
         body: loadFixture("bachs-refund-get.json"),
       });
-      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+      http.on("GET", `${BASE_URL}/v1/payments/charges/ch_1a2b3c4d5e6f`, {
         status: 200,
-        body: loadFixture("bachs-payment-get.json"),
+        body: JSON.stringify({
+          charge_id: "ch_1a2b3c4d5e6f",
+          status: "succeeded",
+          currency: "NGN",
+          settlement_currency: "NGN",
+          settlement_amount: "75000.00",
+        }),
       });
 
       const result = await adapter.fetchRefund("rfnd_4b9c2e7a1d35a0f81c62");
@@ -356,7 +405,10 @@ describe("Provider contract — Bachs", () => {
       expect(result.value.type).toBe("payment.succeeded");
       expect(result.value.originalType).toBe("collection.succeeded");
       expect(result.value.provider).toBe("bachs");
-      expect(result.value.payload["charge_id"]).toBe("ch_1a2b3c4d5e6f");
+      // Compare against the fixture rather than a literal so refreshing the
+      // captured payload does not require editing the test.
+      const expected = JSON.parse(body) as { data: { charge_id: string } };
+      expect(result.value.payload["charge_id"]).toBe(expected.data.charge_id);
     });
 
     it("returns an error for a bad signature", async () => {

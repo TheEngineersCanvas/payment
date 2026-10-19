@@ -12,6 +12,11 @@ export interface MockClientOptions {
   readonly webhookSecret?: string;
 }
 
+const MOCK_BASE_URLS: Readonly<Record<string, string>> = {
+  paystack: "https://api.paystack.co",
+  bachs: "https://sandbox-api.bachs.io",
+};
+
 export function createMockClient(options?: MockClientOptions): {
   client: PaymentClient;
   http: MockHttpClient;
@@ -25,7 +30,9 @@ export function createMockClient(options?: MockClientOptions): {
       [providerId]: {
         secretKey: "sk_mock",
         webhookSecret,
-        baseUrl: "https://api.paystack.co",
+        // The mock intercepts every request, but the recorded URLs (and any
+        // assertion on them) have to name the provider actually under test.
+        baseUrl: MOCK_BASE_URLS[providerId] ?? MOCK_BASE_URLS["paystack"]!,
         timeoutMs: 5_000,
       },
     },

@@ -1,5 +1,5 @@
 import { Money } from "../../../domain/money/money.js";
-import type { Currency } from "../../../domain/money/currency.js";
+import { Currency } from "../../../domain/money/currency.js";
 import type { Payment } from "../../../domain/payment/payment.js";
 import type { PaymentChannel } from "../../../domain/payment/payment-channel.js";
 import type { PaymentRequest } from "../../../domain/payment/payment-request.js";
@@ -15,6 +15,8 @@ import type { WebhookEvent } from "../../../domain/webhook/webhook-event.js";
 import type { CreateRecipientInput, Page, RefundResult } from "../../../application/ports/payment-provider.js";
 import type {
   BachsBankListResponse,
+  BachsPaymentMethodInfo,
+  BachsChargeStatusResponse,
   BachsCreateCheckoutSessionResponse,
   BachsCheckoutSessionResponse,
   BachsFeeInfo,
@@ -86,9 +88,14 @@ export function mapBachsPaymentStatus(
  * Card charges report plain `CARD`. Unknown corridors stay undefined rather
  * than guessing.
  */
-export function mapBachsChannel(method: string | null | undefined): PaymentChannel | undefined {
-  if (!method) return undefined;
-  const value = method.toUpperCase();
+export function mapBachsChannel(
+  method: string | BachsPaymentMethodInfo | null | undefined,
+): PaymentChannel | undefined {
+  // Retrieve sends a corridor string, list items send `{ type }`, and a future
+  // shape must degrade to "unknown channel" rather than throw.
+  const raw = typeof method === "string" ? method : method?.type;
+  if (typeof raw !== "string" || raw.length === 0) return undefined;
+  const value = raw.toUpperCase();
   if (value === "CARD" || value.endsWith("_CARD")) return "card";
   if (value === "BANK" || value === "BANK_TRANSFER" || value.endsWith("_BANK_TRANSFER")) {
     return "bank_transfer";
@@ -180,7 +187,9 @@ export function mapBachsCheckoutSessionCreated(
     id: response.checkout_id,
     providerId: BACHS,
     reference: request.reference,
-    amount: request.amount,
+    // A catalog checkout is priced by Bachs; the total arrives with the
+    // payment (verify/fetch/webhook) rather than from the request.
+    ...(request.amount ? { amount: request.amount } : {}),
     status: { kind: "initialized" },
     customer: request.customer.kind === "inline"
       ? request.customer.customer
@@ -263,7 +272,9 @@ export function mapBachsPaymentListItem(item: BachsPaymentListItemResponse): Pay
     reference: PaymentReference(item.reference ?? id),
     amount,
     ...(item.fee ? mapFee({ amount: item.fee, currency: item.currency }, amount) : {}),
+    ...mapSettlementAmount(item),
     status,
+    channel: mapBachsChannel(item.payment_method),
     customer: {
       id: "unknown",
       email: item.customer_email,
@@ -276,6 +287,25 @@ export function mapBachsPaymentListItem(item: BachsPaymentListItemResponse): Pay
     paidAt: status.kind === "success" ? status.paidAt : undefined,
     failureReason: status.kind === "failed" ? status.reason : undefined,
   };
+}
+
+/**
+ * The settlement figure is a list-item field only; Bachs' single-payment
+ * endpoint does not publish it, so it stays optional on `Payment`.
+ */
+function mapSettlementAmount(item: BachsPaymentListItemResponse): {
+  readonly settlementAmount?: Money;
+} {
+  const value = item.settlement_amount;
+  const currency = item.settlement_currency;
+  if (!value || !currency) return {};
+  try {
+    return { settlementAmount: fromBachsAmount(value, Currency(currency)) };
+  } catch {
+    // A crypto settlement currency cannot be represented; the payment is
+    // still valid without its settlement figure.
+    return {};
+  }
 }
 
 export function mapBachsPaymentListResponse(response: BachsPaymentListResponse): Page<Payment> {
@@ -327,12 +357,18 @@ function mapBachsRefundStatus(status: string): RefundResult["status"] {
 export function mapBachsPayoutResponse(
   payout: BachsPayoutResponse,
   fallbackRecipientCode: string,
+  now: Date = new Date(),
 ): Transfer {
   const currency = payout.currency as Currency;
   const amount = fromBachsAmount(payout.amount, currency);
-  const createdAt = toBachsDate(payout.created_at) ?? new Date();
+  const createdAt = toBachsDate(payout.created_at) ?? now;
   const completedAt = toBachsDate(payout.completed_at);
   const status = mapBachsPayoutStatus(payout.status, payout.failure_reason, completedAt, createdAt);
+  // `fee` and `total_debited` are denominated in `source_currency`, which
+  // differs from `currency` on every cross-currency payout.
+  const sourceCurrency = (payout.source_currency ?? undefined) as Currency | undefined;
+  const fee = mapSecondaryAmount(payout.fee, sourceCurrency);
+  const totalDebited = mapSecondaryAmount(payout.total_debited, sourceCurrency);
 
   return {
     id: payout.id,
@@ -350,11 +386,27 @@ export function mapBachsPayoutResponse(
     status,
     reference: payout.reference ?? payout.id,
     transferCode: payout.id,
+    ...(fee ? { fee } : {}),
+    ...(totalDebited ? { totalDebited } : {}),
+    ...(sourceCurrency ? { sourceCurrency } : {}),
     createdAt,
     completedAt,
     failureReason: status.kind === "failed" ? status.reason : undefined,
     metadata: emptyMetadata(),
   };
+}
+
+/** Maps a debit-side figure, which Bachs reports in the payout's source currency. */
+function mapSecondaryAmount(
+  value: string | null | undefined,
+  currency: Currency | undefined,
+): Money | undefined {
+  if (!value || !currency) return undefined;
+  try {
+    return fromBachsAmount(value, currency);
+  } catch {
+    return undefined;
+  }
 }
 
 function mapBachsPayoutStatus(
@@ -383,10 +435,10 @@ function mapBachsPayoutStatus(
 
 export function mapBachsPayoutListResponse(
   response: BachsPayoutListResponse,
-  options: { readonly page: number; readonly perPage: number },
+  options: { readonly page: number; readonly perPage: number; readonly now: Date },
 ): Page<Transfer> {
   return {
-    items: response.items.map((payout) => mapBachsPayoutResponse(payout, "unknown")),
+    items: response.items.map((payout) => mapBachsPayoutResponse(payout, "unknown", options.now)),
     total: response.total,
     page: options.page,
     perPage: options.perPage,
@@ -395,23 +447,48 @@ export function mapBachsPayoutListResponse(
 }
 
 /**
+ * The settlement side of a charge, which is the currency a partial refund is
+ * sized in. `GET /v1/payments/charges/{charge_id}` is the only endpoint that
+ * publishes it alongside the charge currency.
+ */
+export function mapBachsChargeSettlement(
+  charge: BachsChargeStatusResponse,
+): { readonly settlementCurrency: Currency; readonly chargeCurrency?: Currency } | undefined {
+  const settlement = charge.settlement_currency;
+  if (!settlement) return undefined;
+  try {
+    return {
+      settlementCurrency: Currency(settlement),
+      chargeCurrency: charge.currency ? Currency(charge.currency) : undefined,
+    };
+  } catch {
+    // A crypto settlement currency (`USDT_TRC20`) is not representable; the
+    // caller falls back to the charge currency and the refund keeps working.
+    return undefined;
+  }
+}
+
+/**
  * A payout destination to the transfer domain's recipient.
  *
  * New destinations start in `pending_review` and are not payable until
- * approved; the domain recipient type has no place to carry that, so it is
- * documented in the Bachs guide instead.
+ * approved; `status` carries that state so callers can wait for approval
+ * instead of discovering it when a payout is rejected.
  */
 export function mapBachsDestinationResponse(
   destination: BachsPayoutDestinationResponse,
   input: CreateRecipientInput,
+  now: Date,
 ): TransferRecipient {
   return {
     code: destination.id,
     name: destination.account_name ?? destination.name ?? input.name,
     accountNumber: destination.account_number ?? input.accountNumber,
     bankCode: destination.bank_code ?? input.bankCode,
-    currency: input.currency,
-    createdAt: toBachsDate(destination.created_at) ?? new Date(),
+    // Prefer what the provider stored: it normalises and may reject values.
+    currency: destination.currency ? Currency(destination.currency) : input.currency,
+    status: destination.status,
+    createdAt: toBachsDate(destination.created_at) ?? now,
     metadata: input.metadata ? Object.freeze({ ...input.metadata }) : emptyMetadata(),
   };
 }

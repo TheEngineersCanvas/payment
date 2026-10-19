@@ -1,0 +1,16 @@
+{
+  "id": "evt_fc551b0b0d84b19fde7efd7793189f47",
+  "type": "customer.created",
+  "created_at": "2026-10-19T10:06:50.201775+00:00",
+  "organization_id": "acct_TFHV0LcAxSzxvw36",
+  "data": {
+    "customer_id": "cust_918104341853492bb853b49ce95141f6",
+    "email": "sdk-probe@example.com",
+    "name": "SDK Probe",
+    "phone_number": null,
+    "metadata": {},
+    "billing_address": null,
+    "created_at": "2026-10-19T10:06:50.164744+00:00",
+    "updated_at": "2026-10-19T10:06:50.164744+00:00"
+  }
+}

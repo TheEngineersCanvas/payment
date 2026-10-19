@@ -19,8 +19,10 @@ const fakeEventBus = { emit: vi.fn(), on: vi.fn(), onAny: vi.fn() };
 const fakeClock = { now: () => new Date("2026-07-20T12:00:00Z") };
 const fakeIdGenerator = { generate: () => "gen-id-999" };
 
+const sampleAmount = Money({ amount: 1000000, currency: "NGN" });
+
 const sampleInput: InitiateTransferInput = {
-  amount: Money({ amount: 1000000, currency: "NGN" }),
+  amount: sampleAmount,
   recipientCode: "RCP_abc",
   reference: "ref-trf-001",
   reason: "Payout",
@@ -72,7 +74,7 @@ describe("initiateTransfer", () => {
     const mockTransfer = {
       id: "500",
       providerId: Provider("paystack"),
-      amount: sampleInput.amount,
+      amount: sampleAmount,
       recipient: mockRecipient,
       status: { kind: "pending" } as const,
       reference: sampleInput.reference,
@@ -103,7 +105,7 @@ describe("initiateTransfer", () => {
     const mockTransfer = {
       id: "501",
       providerId: Provider("paystack"),
-      amount: sampleInput.amount,
+      amount: sampleAmount,
       recipient: mockRecipient,
       status: { kind: "failed", reason: "Insufficient funds", failedAt: new Date() } as const,
       reference: sampleInput.reference,
@@ -147,7 +149,7 @@ describe("initiateTransfer", () => {
       value: {
         id: "500",
         providerId: Provider("paystack"),
-        amount: sampleInput.amount,
+        amount: sampleAmount,
         recipient: mockRecipient,
         status: { kind: "pending" } as const,
         reference: sampleInput.reference,

@@ -12,15 +12,42 @@ import { ValidationError } from "../../../errors/validation-error.js";
  */
 
 /**
- * Currencies Bachs collects and pays out that have no minor unit.
- * Every other currency Bachs supports uses two decimal places.
+ * Bachs asks for every amount as a decimal string, and its own storage is
+ * two-decimal for **every** fiat currency it supports — verified against the
+ * sandbox on 2026-10-19: sending `"1234.56"` to XOF, XAF and USD is echoed back
+ * as `"1234.56"`, and `"1000"` comes back as `"1000.00"`.
+ *
+ * That contradicts ISO 4217, which lists XOF and XAF as zero-decimal. Bachs'
+ * behaviour is the contract this converter follows, so the set is empty: there
+ * is no zero-decimal currency on this provider. Do not reintroduce XOF/XAF
+ * here without re-running `scripts/probe-bachs-xof.ts` — treating them as
+ * zero-decimal sent every amount at 1/100 of its value.
  */
-const ZERO_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set(["XOF", "XAF"]);
+const ZERO_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set([]);
+
+/**
+ * Currencies with three decimal places (the ISO 4217 "three-decimal" set).
+ * Bachs cannot represent them, and treating them as two-decimal would send an
+ * amount ten times too small, so they are rejected instead.
+ */
+const THREE_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set([
+  "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND",
+]);
 
 const DECIMAL_RE = /^(\d+)(?:\.(\d+))?$/;
 
-/** Number of decimal places Bachs uses for a currency. */
+/**
+ * Number of decimal places Bachs uses for a currency.
+ *
+ * @throws {ValidationError} for a currency the two-decimal/zero-decimal model
+ * cannot represent losslessly.
+ */
 export function currencyExponent(currency: Currency): number {
+  if (THREE_DECIMAL_CURRENCIES.has(currency)) {
+    throw new ValidationError(
+      `Bachs amounts are two-decimal; ${currency} needs three decimal places and cannot be represented`,
+    );
+  }
   return ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : 2;
 }
 

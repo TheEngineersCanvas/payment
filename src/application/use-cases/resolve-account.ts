@@ -13,6 +13,8 @@ export interface ResolveAccountInput {
   readonly accountNumber: string;
   readonly bankCode: string;
   readonly currency: Currency;
+  /** Two-letter ISO country, for providers that resolve by country (Bachs). */
+  readonly country?: string;
 }
 
 export async function resolveAccount(

@@ -35,6 +35,7 @@
       "member": "transfers",
       "kind": "service",
       "methods": [
+        "createQuote",
         "createRecipient",
         "fetch",
         "initiate",
@@ -118,6 +119,7 @@
         "supportsPartialRefund": true,
         "supportsWebhooks": true,
         "supportsTransfers": true,
+        "supportsIdempotencyKey": false,
         "supportedCurrencies": [
           "NGN",
           "GHS",
@@ -150,6 +152,7 @@
         "supportsPartialRefund": true,
         "supportsWebhooks": true,
         "supportsTransfers": true,
+        "supportsIdempotencyKey": true,
         "supportedCurrencies": [
           "USD",
           "NGN",

@@ -20,6 +20,13 @@ export interface ProviderCapabilities {
   readonly supportsPartialRefund: boolean;
   readonly supportsWebhooks: boolean;
   readonly supportsTransfers: boolean;
+  /**
+   * `true` when the provider documents an `Idempotency-Key` header on write
+   * endpoints, so a retried request is deduplicated by the provider itself
+   * (Bachs). `false`/absent when dedupe relies on app-owned unique references
+   * (Paystack), where a retry can duplicate the effect.
+   */
+  readonly supportsIdempotencyKey?: boolean;
   readonly maxAmount?: Money;
   readonly supportedCurrencies: ReadonlyArray<Currency>;
   readonly supportedChannels: ReadonlyArray<PaymentChannel>;
@@ -60,30 +67,93 @@ export interface HealthStatus {
 
 export interface RefundRequest {
   readonly paymentId: string;
-  readonly amount?: number;
+  /**
+   * Partial refund amount. Money carries its currency deliberately: a refund
+   * sized in the wrong currency is silently wrong, so adapters validate it
+   * against the charge (Bachs sizes partial refunds in the **settlement**
+   * currency, which can differ from the charge currency under adaptive
+   * pricing).
+   */
+  readonly amount?: Money;
   readonly reason: string;
   readonly reference: string;
   readonly idempotencyKey?: string;
   readonly correlationId?: string;
 }
 
+/**
+ * A payout destination.
+ *
+ * The routing fields beyond `accountNumber`/`bankCode` exist for providers
+ * whose destinations are not bank accounts (Bachs mobile-money wallets and
+ * international bank accounts). A provider validates what it needs and fails
+ * locally when required fields for a destination type are missing.
+ */
 export interface CreateRecipientInput {
   readonly name: string;
   readonly accountNumber: string;
   readonly bankCode: string;
   readonly currency: Currency;
+  /**
+   * Destination kind. Only the two kinds the SDK can actually construct are
+   * declared: crypto destinations are asset+network pairs
+   * (`USDT_TRC20`) which `Currency` deliberately cannot represent (see the
+   * Bachs guide), so they are rejected rather than approximated.
+   *
+   * @default "bank_account"
+   */
+  readonly type?: "bank_account" | "mobile_money";
+  readonly phoneNumber?: string;
+  readonly mobileProvider?: string;
+  readonly accountName?: string;
+  readonly bankName?: string;
+  readonly scheme?: string;
+  readonly routingNumber?: string;
+  readonly sortCode?: string;
   readonly metadata?: Metadata;
 }
 
 export interface InitiateTransferInput {
-  readonly amount: Money;
+  /**
+   * Amount to deliver, in `currency`. Exactly one of `amount` and `quoteId`
+   * must be present: a quote fixes both sides of a cross-currency payout, so
+   * sending both is rejected locally.
+   */
+  readonly amount?: Money;
   readonly recipientCode: string;
   readonly reference: string;
   readonly reason?: string;
   readonly currency: Currency;
+  /**
+   * Quote id for a payout delivered in a currency other than the balance
+   * currency (from `transfers.createQuote`). Providers without cross-currency
+   * payouts answer `UnsupportedProviderError`.
+   */
+  readonly quoteId?: string;
+  /** Provider-specific reference for account-number-based rails (Paystack: Kenya MPESA). */
+  readonly accountReference?: string;
   readonly correlationId?: string;
   readonly idempotencyKey?: string;
   readonly metadata?: Metadata;
+}
+
+/** A locked exchange rate for a payout delivered in another currency. */
+export interface TransferQuoteInput {
+  readonly fromCurrency: Currency;
+  readonly toCurrency: Currency;
+  /** Amount to convert, in `fromCurrency`. */
+  readonly amount: Money;
+}
+
+export interface TransferQuote {
+  readonly id: string;
+  readonly providerId: Provider;
+  readonly fromCurrency: Currency;
+  readonly toCurrency: Currency;
+  readonly fromAmount: Money;
+  readonly toAmount: Money;
+  readonly exchangeRate: string;
+  readonly expiresAt?: Date;
 }
 
 export interface RefundResult {
@@ -91,6 +161,12 @@ export interface RefundResult {
   readonly paymentId: string;
   readonly amount: Money;
   readonly status: "pending" | "processing" | "succeeded" | "failed";
+  /**
+   * The provider's own status string, when it has one that the four-state
+   * union cannot express (for example Paystack's `needs-attention`, which
+   * requires merchant action rather than retrying).
+   */
+  readonly providerStatus?: string;
   readonly reason: string;
   readonly reference: string;
   readonly createdAt: Date;
@@ -106,15 +182,36 @@ export interface PaymentProvider {
   fetch(id: string): Promise<Result<Payment, PaymentError>>;
   list(query: ListQuery): Promise<Result<Page<Payment>, PaymentError>>;
   refund(input: RefundRequest): Promise<Result<RefundResult, PaymentError>>;
+  /**
+   * Verifies and maps a webhook delivery. `signature` is an optional fallback
+   * for providers whose signature is a single value the caller may have
+   * extracted already (Paystack); providers that need several headers
+   * (Bachs' timestamp + signature pair) read them from `headers`.
+   */
   parseWebhook(
     headers: Readonly<Record<string, string>>,
     rawBody: string,
+    signature?: string,
   ): Promise<Result<WebhookEvent, WebhookValidationError>>;
   fetchRefund?(refundId: string): Promise<Result<RefundResult, PaymentError>>;
+  /** Providers with cross-currency payouts implement this. */
+  createTransferQuote?(input: TransferQuoteInput): Promise<Result<TransferQuote, PaymentError>>;
   health(): Promise<HealthStatus>;
 
-  listBankCodes(input: { currency: Currency }): Promise<Result<ReadonlyArray<BankCode>, PaymentError>>;
-  resolveAccount(input: { accountNumber: string; bankCode: string; currency: Currency }): Promise<Result<ResolveAccountResult, PaymentError>>;
+  listBankCodes(input: {
+    readonly currency: Currency;
+    /**
+     * Two-letter ISO country for the bank list. Providers that resolve banks
+     * by country need it when the currency alone is ambiguous.
+     */
+    readonly country?: string;
+  }): Promise<Result<ReadonlyArray<BankCode>, PaymentError>>;
+  resolveAccount(input: {
+    readonly accountNumber: string;
+    readonly bankCode: string;
+    readonly currency: Currency;
+    readonly country?: string;
+  }): Promise<Result<ResolveAccountResult, PaymentError>>;
   createRecipient(input: CreateRecipientInput): Promise<Result<TransferRecipient, PaymentError>>;
   initiateTransfer(input: InitiateTransferInput): Promise<Result<Transfer, PaymentError>>;
   fetchTransfer(id: string): Promise<Result<Transfer, PaymentError>>;

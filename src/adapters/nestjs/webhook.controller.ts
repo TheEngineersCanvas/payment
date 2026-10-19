@@ -44,8 +44,9 @@ export class WebhookController {
    *
    * The signature header name is not enforced here — the underlying
    * {@link WebhookService.receive} performs a try-all over every
-   * configured provider, so multi-provider setups work correctly as
-   * long as the full `headers` map is forwarded.
+   * configured provider and each adapter reads its own header(s), so
+   * multi-provider setups work correctly as long as the full `headers` map is
+   * forwarded.
    */
   @Post()
   async handle(@Req() req: RawBodyRequest, @Res() res: unknown): Promise<void> {
@@ -54,14 +55,10 @@ export class WebhookController {
       json: (body: unknown) => void;
     };
 
-    const signature =
-      (req.headers?.["x-paystack-signature"] as string | undefined) ?? "";
-
     const rawBody = req.rawBody ?? "";
 
     const result = await this.client.webhooks.receive({
       rawBody,
-      signature,
       headers: req.headers,
     });
 

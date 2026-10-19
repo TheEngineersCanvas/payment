@@ -11,9 +11,11 @@ describe("currencyExponent", () => {
     }
   });
 
-  it("returns 0 for the CFA franc currencies", () => {
-    expect(currencyExponent("XOF" as Currency)).toBe(0);
-    expect(currencyExponent("XAF" as Currency)).toBe(0);
+  it("returns 2 for the CFA franc currencies too", () => {
+    // ISO 4217 lists XOF/XAF as zero-decimal, but Bachs stores two decimals
+    // (verified against the sandbox on 2026-10-19). See `bachs-money.ts`.
+    expect(currencyExponent("XOF" as Currency)).toBe(2);
+    expect(currencyExponent("XAF" as Currency)).toBe(2);
   });
 });
 
@@ -32,9 +34,9 @@ describe("toBachsAmount", () => {
     expect(toBachsAmount(Money({ amount: 0, currency: "USD" }))).toBe("0.00");
   });
 
-  it("renders zero-decimal currencies without a fractional part", () => {
-    expect(toBachsAmount(Money({ amount: 500, currency: "XOF" }))).toBe("500");
-    expect(toBachsAmount(Money({ amount: 0, currency: "XAF" }))).toBe("0");
+  it("renders XOF/XAF with a fractional part, as Bachs stores them", () => {
+    expect(toBachsAmount(Money({ amount: 500, currency: "XOF" }))).toBe("5.00");
+    expect(toBachsAmount(Money({ amount: 0, currency: "XAF" }))).toBe("0.00");
   });
 
   it("never produces floating point artefacts", () => {
@@ -60,15 +62,15 @@ describe("fromBachsAmount", () => {
     expect(fromBachsAmount("0.05", "USD")).toEqual({ amount: 5, currency: "USD" });
   });
 
-  it("parses zero-decimal currencies", () => {
-    expect(fromBachsAmount("500", "XOF")).toEqual({ amount: 500, currency: "XOF" });
-    expect(fromBachsAmount("500.00", "XOF")).toEqual({ amount: 500, currency: "XOF" });
+  it("parses XOF/XAF as two-decimal currencies", () => {
+    expect(fromBachsAmount("500", "XOF")).toEqual({ amount: 50000, currency: "XOF" });
+    expect(fromBachsAmount("500.00", "XOF")).toEqual({ amount: 50000, currency: "XOF" });
   });
 
   it("round-trips every supported currency", () => {
     const cases: ReadonlyArray<readonly [number, string]> = [
       [29, "USD"], [2900, "NGN"], [1, "USD"], [0, "USD"],
-      [999999, "KES"], [500, "XOF"], [12345678, "GHS"],
+      [999999, "KES"], [50000, "XOF"], [12345678, "GHS"],
     ];
     for (const [amount, currency] of cases) {
       const money = Money({ amount, currency });
@@ -86,15 +88,39 @@ describe("fromBachsAmount", () => {
 
   it("rejects more precision than the currency allows", () => {
     expect(() => fromBachsAmount("12.345", "USD")).toThrow(ValidationError);
-    expect(() => fromBachsAmount("1.5", "XOF")).toThrow(ValidationError);
+    expect(() => fromBachsAmount("12.345", "XOF")).toThrow(ValidationError);
   });
 
   it("tolerates trailing zeros beyond the currency precision", () => {
-    expect(fromBachsAmount("500.00", "XOF")).toEqual({ amount: 500, currency: "XOF" });
+    expect(fromBachsAmount("500.000", "XOF")).toEqual({ amount: 50000, currency: "XOF" });
     expect(fromBachsAmount("1.000", "USD")).toEqual({ amount: 100, currency: "USD" });
   });
 
   it("rejects values beyond the safe integer range", () => {
     expect(() => fromBachsAmount("99999999999999999.99", "USD")).toThrow(ValidationError);
+  });
+});
+
+describe("currency exponent model", () => {
+  it("treats every fiat currency as two-decimal, including ISO zero-decimal ones", () => {
+    // Verified against the Bachs sandbox on 2026-10-19: sending "1234.56" to
+    // XOF, XAF and USD is echoed back unchanged, and "1000" returns "1000.00".
+    // Bachs' storage is the contract, so ISO's zero-decimal set does not apply.
+    for (const currency of ["XOF", "XAF", "UGX", "RWF", "NGN", "USD", "KES"] as const) {
+      expect(currencyExponent(currency as Currency)).toBe(2);
+    }
+  });
+
+  it("round-trips a fractional amount on a currency ISO calls zero-decimal", () => {
+    // The regression this guards: treating XOF as zero-decimal sent 1/100 of
+    // the intended value.
+    const money = Money({ amount: 123456, currency: "XOF" as Currency });
+    expect(toBachsAmount(money)).toBe("1234.56");
+    expect(fromBachsAmount("1234.56", "XOF" as Currency)).toEqual(money);
+  });
+
+  it("rejects currencies that need three decimal places instead of sending 10x too little", () => {
+    expect(() => currencyExponent("KWD" as Currency)).toThrow(ValidationError);
+    expect(() => toBachsAmount(Money({ amount: 1_000, currency: "KWD" as Currency }))).toThrow(ValidationError);
   });
 });

@@ -1,4 +1,15 @@
-import type { PaymentProvider, ProviderCapabilities, ListQuery, Page, HealthStatus, RefundRequest, RefundResult, CreateRecipientInput, InitiateTransferInput, ResolveAccountResult } from "../../../application/ports/payment-provider.js";
+import type {
+  PaymentProvider,
+  ProviderCapabilities,
+  ListQuery,
+  Page,
+  HealthStatus,
+  RefundRequest,
+  RefundResult,
+  CreateRecipientInput,
+  InitiateTransferInput,
+  ResolveAccountResult,
+} from "../../../application/ports/payment-provider.js";
 import type { Provider } from "../../../domain/provider/provider.js";
 import type { Payment } from "../../../domain/payment/payment.js";
 import type { PaymentRequest } from "../../../domain/payment/payment-request.js";
@@ -15,6 +26,7 @@ import type { EventBus } from "../../../application/ports/event-bus.js";
 import type { IdGenerator } from "../../../application/ports/id-generator.js";
 import type { WebhookVerifier } from "../../../application/ports/webhook-verifier.js";
 import { ok, err, type Result } from "../../../shared/result/result.js";
+import { mapMapperError } from "../../../shared/errors/mapper-error.js";
 import { ProviderError } from "../../../errors/provider-error.js";
 import { UnsupportedProviderError } from "../../../errors/unsupported-provider-error.js";
 import { ValidationError } from "../../../errors/validation-error.js";
@@ -47,11 +59,39 @@ import type {
 import {
   mapPaystackBankListResponse,
   mapPaystackCreateRecipientResponse,
+  mapPaystackRecipient,
   mapPaystackTransferResponse,
   mapPaystackTransferListResponse,
 } from "./paystack-transfer-mapper.js";
 
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
+
+/**
+ * Recipient types are country-specific. The documented values are `nuban`
+ * (Nigeria, and USD accounts), `ghipss` (Ghanaian banks), `basa` (South
+ * Africa) and `mobile_money` (wallets).
+ */
+const PAYSTACK_BANK_TYPES_BY_CURRENCY: Readonly<Record<string, string>> = {
+  NGN: "nuban",
+  USD: "nuban",
+  GHS: "ghipss",
+  ZAR: "basa",
+};
+
+/**
+ * Paystack documents transfer references as 16-50 characters of lowercase
+ * letters, digits, `-` and `_`. Validating locally turns a provider 400 into
+ * an actionable error before any request is sent.
+ */
+const PAYSTACK_TRANSFER_REFERENCE_RE = /^[a-z0-9_-]{16,50}$/;
+
+const BANK_PAGE_SIZE = 100;
+/**
+ * A defensive ceiling for bank pagination. Paystack's full bank list is a few
+ * hundred entries, so ten pages is far beyond any real response; hitting it
+ * means the provider changed its pagination contract.
+ */
+const MAX_BANK_PAGES = 10;
 
 const PAYSTACK_CAPABILITIES: ProviderCapabilities = {
   supportsAuthorizationUrl: true,
@@ -59,6 +99,9 @@ const PAYSTACK_CAPABILITIES: ProviderCapabilities = {
   supportsPartialRefund: true,
   supportsWebhooks: true,
   supportsTransfers: true,
+  // Paystack documents no Idempotency-Key header: dedupe relies on unique
+  // references, and a retried refund can duplicate the effect.
+  supportsIdempotencyKey: false,
   supportedCurrencies: [
     "NGN" as Currency,
     "GHS" as Currency,
@@ -127,11 +170,18 @@ export class PaystackAdapter implements PaymentProvider {
       );
     }
 
+    const amount = req.amount;
+    if (!amount) {
+      // Unreachable through `PaymentRequest` (this provider rejects carts
+      // above), but the request type permits an amount-less cart request.
+      throw new ValidationError("Paystack initialize requires an amount");
+    }
+
     const payload: PaystackInitializeRequest = {
-      amount: req.amount.amount,
+      amount: amount.amount,
       email: getEmail(req.customer),
       reference: req.reference,
-      currency: req.amount.currency,
+      currency: amount.currency,
       callback_url: req.callbackUrl,
       channels: req.channels ? req.channels.slice() : undefined,
       metadata: req.metadata
@@ -145,8 +195,8 @@ export class PaystackAdapter implements PaymentProvider {
       provider: "paystack",
       reference: req.reference,
       correlationId,
-      amount: String(req.amount.amount),
-      currency: req.amount.currency,
+      amount: String(amount.amount),
+      currency: amount.currency,
     });
 
     const result = await this.httpClient.send({
@@ -173,7 +223,7 @@ export class PaystackAdapter implements PaymentProvider {
       const payment = mapInitializeResponse(response, req);
       return ok(payment);
     } catch (e) {
-      return err(this.mapParseError(e, "initialize response"));
+      return err(mapMapperError(e, { provider: this.id, context: "initialize response" }));
     }
   }
 
@@ -201,7 +251,7 @@ export class PaystackAdapter implements PaymentProvider {
       const payment = mapPaystackResponseToPayment(response);
       return ok(payment);
     } catch (e) {
-      return err(this.mapParseError(e, "verify response"));
+      return err(mapMapperError(e, { provider: this.id, context: "verify response" }));
     }
   }
 
@@ -229,7 +279,7 @@ export class PaystackAdapter implements PaymentProvider {
       const payment = mapPaystackResponseToPayment(response);
       return ok(payment);
     } catch (e) {
-      return err(this.mapParseError(e, "fetch response"));
+      return err(mapMapperError(e, { provider: this.id, context: "fetch response" }));
     }
   }
 
@@ -268,16 +318,22 @@ export class PaystackAdapter implements PaymentProvider {
       const page = mapPaystackListResponse(response);
       return ok(page);
     } catch (e) {
-      return err(this.mapParseError(e, "list response"));
+      return err(mapMapperError(e, { provider: this.id, context: "list response" }));
     }
   }
 
+  /**
+   * Paystack has no `currency` on the refund object but accepts one on the
+   * request, so the currency of the caller's `Money` is forwarded rather than
+   * silently reinterpreted in the charge currency.
+   */
   async refund(input: RefundRequest): Promise<Result<RefundResult, PaymentError>> {
     const correlationId = input.correlationId ?? this.idGenerator.generate();
 
     const body = JSON.stringify({
       transaction: input.paymentId,
-      amount: input.amount,
+      amount: input.amount?.amount,
+      currency: input.amount?.currency,
       merchant_note: input.reason,
     });
 
@@ -301,18 +357,25 @@ export class PaystackAdapter implements PaymentProvider {
 
     try {
       const response = JSON.parse(result.value.body) as PaystackRefundResponse;
-      const refund = mapPaystackRefundResponse(response);
+      const refund = mapPaystackRefundResponse(response, this.clock.now());
       return ok(refund);
     } catch (e) {
-      return err(this.mapParseError(e, "refund response"));
+      return err(mapMapperError(e, { provider: this.id, context: "refund response" }));
     }
   }
 
   async parseWebhook(
     headers: Readonly<Record<string, string>>,
     rawBody: string,
+    signature?: string,
   ): Promise<Result<WebhookEvent, WebhookValidationError>> {
-    return parsePaystackWebhook(headers, rawBody, this.webhookSecret);
+    return parsePaystackWebhook(
+      headers,
+      rawBody,
+      this.webhookSecret,
+      this.clock.now(),
+      signature,
+    );
   }
 
   async fetchRefund(refundId: string): Promise<Result<RefundResult, PaymentError>> {
@@ -326,7 +389,7 @@ export class PaystackAdapter implements PaymentProvider {
 
     const result = await this.httpClient.send({
       method: "GET",
-      url: `${this.baseUrl}/refund/${refundId}`,
+      url: `${this.baseUrl}/refund/${encodeURIComponent(refundId)}`,
       headers: this.authHeaders(),
       timeoutMs: this.timeoutMs,
       correlationId,
@@ -336,39 +399,73 @@ export class PaystackAdapter implements PaymentProvider {
 
     try {
       const response = JSON.parse(result.value.body) as PaystackRefundResponse;
-      const refund = mapPaystackRefundResponse(response);
+      const refund = mapPaystackRefundResponse(response, this.clock.now());
       return ok(refund);
     } catch (e) {
-      return err(this.mapParseError(e, "fetch refund response"));
+      return err(mapMapperError(e, { provider: this.id, context: "fetch refund response" }));
     }
   }
 
+  /**
+   * `GET /bank` paginates by cursor and caps `perPage` at 100, so a single
+   * request silently drops the rest of the list. Follow `meta.next` until the
+   * provider stops offering one, with a defensive page ceiling.
+   */
   async listBankCodes(input: { currency: Currency }): Promise<Result<ReadonlyArray<BankCode>, PaymentError>> {
     const correlationId = this.idGenerator.generate();
 
     this.logger.info("listing bank codes", {
-      provider: "paystack",
+      provider: this.id,
       currency: input.currency,
       correlationId,
     });
 
-    const result = await this.httpClient.send({
-      method: "GET",
-      url: `${this.baseUrl}/bank?currency=${encodeURIComponent(input.currency)}&perPage=100`,
-      headers: this.authHeaders(),
-      timeoutMs: this.timeoutMs,
-      correlationId,
-    });
+    const banks: BankCode[] = [];
+    let cursor: string | undefined;
+    let truncated = false;
 
-    if (!result.ok) return result;
+    for (let page = 1; page <= MAX_BANK_PAGES; page++) {
+      const params = new URLSearchParams({
+        currency: input.currency,
+        perPage: String(BANK_PAGE_SIZE),
+        use_cursor: "true",
+      });
+      if (cursor) params.set("next", cursor);
 
-    try {
-      const response = JSON.parse(result.value.body) as PaystackBankListResponse;
-      const banks = mapPaystackBankListResponse(response);
-      return ok(banks);
-    } catch (e) {
-      return err(this.mapParseError(e, "bank list response"));
+      const result = await this.httpClient.send({
+        method: "GET",
+        url: `${this.baseUrl}/bank?${params.toString()}`,
+        headers: this.authHeaders(),
+        timeoutMs: this.timeoutMs,
+        correlationId,
+      });
+
+      if (!result.ok) return result;
+
+      let next: string | undefined;
+      try {
+        const response = JSON.parse(result.value.body) as PaystackBankListResponse;
+        banks.push(...mapPaystackBankListResponse(response));
+        next = response.meta?.next ?? undefined;
+      } catch (e) {
+        return err(mapMapperError(e, { provider: this.id, context: "bank list response" }));
+      }
+
+      if (!next) break;
+      cursor = next;
+      if (page === MAX_BANK_PAGES) truncated = true;
     }
+
+    if (truncated) {
+      this.logger.warn("bank list truncated", {
+        provider: this.id,
+        currency: input.currency,
+        pages: MAX_BANK_PAGES,
+        correlationId,
+      });
+    }
+
+    return ok(Object.freeze(banks));
   }
 
   async resolveAccount(input: { accountNumber: string; bankCode: string; currency: Currency }): Promise<Result<ResolveAccountResult, PaymentError>> {
@@ -380,7 +477,7 @@ export class PaystackAdapter implements PaymentProvider {
     });
 
     this.logger.info("resolving account", {
-      provider: "paystack",
+      provider: this.id,
       bankCode: input.bankCode,
       correlationId,
     });
@@ -410,15 +507,16 @@ export class PaystackAdapter implements PaymentProvider {
         bankId: response.data.bank_id,
       });
     } catch (e) {
-      return err(this.mapParseError(e, "resolve account response"));
+      return err(mapMapperError(e, { provider: this.id, context: "resolve account response" }));
     }
   }
 
   async createRecipient(input: CreateRecipientInput): Promise<Result<TransferRecipient, PaymentError>> {
     const correlationId = this.idGenerator.generate();
+    const type = resolveRecipientType(input);
 
     const body: PaystackCreateRecipientRequest = {
-      type: "nuban",
+      type,
       name: input.name,
       account_number: input.accountNumber,
       bank_code: input.bankCode,
@@ -429,8 +527,9 @@ export class PaystackAdapter implements PaymentProvider {
     };
 
     this.logger.info("creating transfer recipient", {
-      provider: "paystack",
+      provider: this.id,
       bankCode: input.bankCode,
+      type,
       correlationId,
     });
 
@@ -447,27 +546,52 @@ export class PaystackAdapter implements PaymentProvider {
 
     try {
       const response = JSON.parse(result.value.body) as PaystackCreateRecipientResponse;
-      const recipient = mapPaystackCreateRecipientResponse(response);
+      const recipient = mapPaystackCreateRecipientResponse(response, this.clock.now());
       return ok(recipient);
     } catch (e) {
-      return err(this.mapParseError(e, "create recipient response"));
+      return err(mapMapperError(e, { provider: this.id, context: "create recipient response" }));
     }
   }
 
   async initiateTransfer(input: InitiateTransferInput): Promise<Result<Transfer, PaymentError>> {
+    if (input.quoteId) {
+      return err(
+        new UnsupportedProviderError(
+          "Paystack payouts are always in the transfer currency; quoteId is only supported by providers with cross-currency payouts (Bachs)",
+          { provider: this.id },
+        ),
+      );
+    }
+
+    const amount = input.amount;
+    if (!amount) {
+      throw new ValidationError(
+        "Paystack payouts require an amount: pass amount, or a quoteId for a provider that supports cross-currency payouts",
+      );
+    }
+
+    if (input.currency !== amount.currency) {
+      throw new ValidationError(
+        `Transfer currency ${input.currency} does not match amount currency ${amount.currency}`,
+      );
+    }
+
+    assertTransferReference(input.reference);
+
     const correlationId = input.correlationId ?? this.idGenerator.generate();
 
     const body: PaystackTransferRequest = {
       source: "balance",
-      amount: input.amount.amount,
+      amount: amount.amount,
       recipient: input.recipientCode,
       reference: input.reference,
       reason: input.reason,
       currency: input.currency,
+      account_reference: input.accountReference,
     };
 
     this.logger.info("initiating transfer", {
-      provider: "paystack",
+      provider: this.id,
       reference: input.reference,
       correlationId,
     });
@@ -486,19 +610,21 @@ export class PaystackAdapter implements PaymentProvider {
 
     try {
       const response = JSON.parse(result.value.body) as PaystackTransferResponse;
-      const recipient: TransferRecipient = {
-        code: input.recipientCode,
-        name: "pending",
-        accountNumber: "pending",
-        bankCode: "pending",
-        currency: input.currency,
-        createdAt: new Date(),
-        metadata: Object.freeze({}),
-      };
-      const transfer = mapPaystackTransferResponse(response, recipient);
+      const now = this.clock.now();
+      // `POST /transfer` returns the recipient id, never the details, so the
+      // beneficiary has to be looked up to keep `Transfer.recipient` honest.
+      const recipient = await this.lookupRecipient(input.recipientCode, now);
+      if (!recipient) {
+        this.logger.warn("transfer recipient could not be resolved; returning a code-only stub", {
+          provider: this.id,
+          recipientCode: input.recipientCode,
+          correlationId,
+        });
+      }
+      const transfer = mapPaystackTransferResponse(response, now, recipient);
       return ok(transfer);
     } catch (e) {
-      return err(this.mapParseError(e, "initiate transfer response"));
+      return err(mapMapperError(e, { provider: this.id, context: "initiate transfer response" }));
     }
   }
 
@@ -506,7 +632,7 @@ export class PaystackAdapter implements PaymentProvider {
     const correlationId = this.idGenerator.generate();
 
     this.logger.info("fetching transfer", {
-      provider: "paystack",
+      provider: this.id,
       transferId: id,
       correlationId,
     });
@@ -523,19 +649,9 @@ export class PaystackAdapter implements PaymentProvider {
 
     try {
       const response = JSON.parse(result.value.body) as PaystackTransferResponse;
-      const recipient: TransferRecipient = {
-        code: String(response.data.recipient),
-        name: "unknown",
-        accountNumber: "unknown",
-        bankCode: "unknown",
-        currency: response.data.currency as Currency,
-        createdAt: new Date(response.data.created_at),
-        metadata: Object.freeze({}),
-      };
-      const transfer = mapPaystackTransferResponse(response, recipient);
-      return ok(transfer);
+      return ok(mapPaystackTransferResponse(response, this.clock.now()));
     } catch (e) {
-      return err(this.mapParseError(e, "fetch transfer response"));
+      return err(mapMapperError(e, { provider: this.id, context: "fetch transfer response" }));
     }
   }
 
@@ -552,7 +668,7 @@ export class PaystackAdapter implements PaymentProvider {
     const url = `${this.baseUrl}/transfer${queryStr ? `?${queryStr}` : ""}`;
 
     this.logger.info("listing transfers", {
-      provider: "paystack",
+      provider: this.id,
       correlationId,
       query: queryStr,
     });
@@ -569,11 +685,9 @@ export class PaystackAdapter implements PaymentProvider {
 
     try {
       const response = JSON.parse(result.value.body) as PaystackTransferListResponse;
-      const noopRecipient = () => null;
-      const page = mapPaystackTransferListResponse(response, noopRecipient);
-      return ok(page);
+      return ok(mapPaystackTransferListResponse(response, this.clock.now()));
     } catch (e) {
-      return err(this.mapParseError(e, "list transfers response"));
+      return err(mapMapperError(e, { provider: this.id, context: "list transfers response" }));
     }
   }
 
@@ -586,12 +700,26 @@ export class PaystackAdapter implements PaymentProvider {
         headers: this.authHeaders(),
         timeoutMs: 5_000,
       });
+      if (!result.ok) {
+        // Health is a boolean on purpose, but swallowing the reason makes a
+        // failing probe impossible to diagnose from logs.
+        this.logger.warn("health check failed", {
+          provider: this.id,
+          code: result.error.code,
+          httpStatus: result.error.httpStatus,
+          message: result.error.message,
+        });
+      }
       return {
         healthy: result.ok,
         latencyMs: Date.now() - start,
         timestamp: this.clock.now(),
       };
-    } catch {
+    } catch (error) {
+      this.logger.warn("health check threw", {
+        provider: this.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
       return {
         healthy: false,
         latencyMs: Date.now() - start,
@@ -600,21 +728,30 @@ export class PaystackAdapter implements PaymentProvider {
     }
   }
 
+  /** Best-effort recipient lookup; a failure must never fail the transfer. */
+  private async lookupRecipient(code: string, now: Date): Promise<TransferRecipient | undefined> {
+    const result = await this.httpClient.send({
+      method: "GET",
+      url: `${this.baseUrl}/transferrecipient/${encodeURIComponent(code)}`,
+      headers: this.authHeaders(),
+      timeoutMs: this.timeoutMs,
+    });
+
+    if (!result.ok) return undefined;
+
+    try {
+      const response = JSON.parse(result.value.body) as PaystackCreateRecipientResponse;
+      if (!response.status) return undefined;
+      return mapPaystackRecipient(response.data, now);
+    } catch {
+      return undefined;
+    }
+  }
+
   private authHeaders(): Record<string, string> {
     return {
       Authorization: `Bearer ${this.secretKey}`,
     };
-  }
-
-  private mapParseError(e: unknown, context: string): PaymentError {
-    return new ProviderError(
-      `Failed to parse ${context}: ${e instanceof Error ? e.message : String(e)}`,
-      {
-        provider: this.id,
-        httpStatus: 502,
-        isRetryable: false,
-      },
-    );
   }
 }
 
@@ -636,5 +773,29 @@ function getEmail(cr: PaymentRequest["customer"]): string {
     case "existing":
       // Unreachable: initialize() rejects existing-customer references first.
       return "";
+  }
+}
+
+/**
+ * Maps the domain's semantic destination kind onto Paystack's country-bound
+ * recipient type, failing locally when the pair is not supported.
+ */
+function resolveRecipientType(input: CreateRecipientInput): string {
+  if (input.type === "mobile_money") return "mobile_money";
+
+  const type = PAYSTACK_BANK_TYPES_BY_CURRENCY[input.currency];
+  if (!type) {
+    throw new ValidationError(
+      `Paystack has no bank recipient type for ${input.currency}; pass type: "mobile_money" for a wallet destination, or use one of ${Object.keys(PAYSTACK_BANK_TYPES_BY_CURRENCY).join(", ")}`,
+    );
+  }
+  return type;
+}
+
+function assertTransferReference(reference: string): void {
+  if (!PAYSTACK_TRANSFER_REFERENCE_RE.test(reference)) {
+    throw new ValidationError(
+      'Paystack transfer references must be 16-50 characters of lowercase letters, digits, "-" or "_" (for example "payout_2026_10_17_0012")',
+    );
   }
 }

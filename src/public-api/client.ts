@@ -36,12 +36,78 @@ function createLogger(config: PaymentClientConfig): Logger {
   return new NoopLogger();
 }
 
+/**
+ * `retry` was part of the public config but was never applied: the client
+ * always retried idempotent requests once after a fixed delay. Invalid values
+ * are rejected here rather than silently ignored.
+ */
+function resolveRetryConfig(config: PaymentClientConfig): {
+  readonly maxRetries: number;
+  readonly delayMs: number | undefined;
+} {
+  const maxRetries = config.retry?.maxRetries;
+  const delayMs = config.retry?.delayMs;
+
+  if (maxRetries !== undefined && (!Number.isInteger(maxRetries) || maxRetries < 0)) {
+    throw new ConfigurationError(
+      `retry.maxRetries must be a non-negative integer, got ${String(maxRetries)}`,
+    );
+  }
+  if (delayMs !== undefined && (!Number.isFinite(delayMs) || delayMs < 0)) {
+    throw new ConfigurationError(
+      `retry.delayMs must be a non-negative number, got ${String(delayMs)}`,
+    );
+  }
+
+  return { maxRetries: maxRetries ?? 1, delayMs };
+}
+
+/**
+ * `http.timeoutMs` and `http.baseUrl` are the client-wide defaults; a
+ * provider's own `timeoutMs`/`baseUrl` wins so one provider (a Bachs sandbox,
+ * a proxy) can differ from the rest.
+ */
+function resolveHttpConfig(config: PaymentClientConfig): {
+  readonly timeoutMs: number | undefined;
+  readonly baseUrl: string | undefined;
+} {
+  const timeoutMs = config.http?.timeoutMs;
+  if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs <= 0)) {
+    throw new ConfigurationError(
+      `http.timeoutMs must be a positive integer, got ${String(timeoutMs)}`,
+    );
+  }
+
+  return { timeoutMs, baseUrl: config.http?.baseUrl };
+}
+
+/**
+ * HTTPS is the default and the only supported production transport. A local
+ * stub or a plain-http proxy has to be opted into explicitly per provider, so
+ * it can never happen by accident.
+ */
+function assertSecureBaseUrl(
+  providerId: string,
+  baseUrl: string | undefined,
+  allowInsecure: boolean | undefined,
+): void {
+  if (!baseUrl || !baseUrl.startsWith("http://")) return;
+  if (allowInsecure) return;
+
+  throw new ConfigurationError(
+    `Provider "${providerId}" is configured with an insecure base URL (${baseUrl}). Set allowInsecureBaseUrl: true on that provider to use it (tests and local stubs only), or use an https URL.`,
+  );
+}
+
 export function createPaymentClient(config: PaymentClientConfig): PaymentClient {
   const logger = createLogger(config);
 
   if (!config.providers || Object.keys(config.providers).length === 0) {
     throw new ConfigurationError("At least one provider must be configured");
   }
+
+  const retry = resolveRetryConfig(config);
+  const httpDefaults = resolveHttpConfig(config);
 
   const clock = config.clock ?? new SystemClock();
   const idGenerator = config.idGenerator ?? new UlidIdGenerator();
@@ -57,9 +123,14 @@ export function createPaymentClient(config: PaymentClientConfig): PaymentClient 
   for (const [providerId, providerConfig] of Object.entries(config.providers)) {
     if (!providerConfig || providerConfig.enabled === false) continue;
 
+    const baseUrl = providerConfig.baseUrl ?? httpDefaults.baseUrl;
+    assertSecureBaseUrl(providerId, baseUrl, providerConfig.allowInsecureBaseUrl);
+
     const httpClient = config.httpClient ?? new FetchHttpClient({
-      baseUrl: providerConfig.baseUrl,
-      defaultTimeoutMs: providerConfig.timeoutMs,
+      baseUrl,
+      defaultTimeoutMs: providerConfig.timeoutMs ?? httpDefaults.timeoutMs,
+      maxRetries: retry.maxRetries,
+      retryBaseDelayMs: retry.delayMs,
       provider: providerId as Provider,
       logger: logger.child({ provider: providerId }),
     });

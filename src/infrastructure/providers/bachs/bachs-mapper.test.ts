@@ -310,7 +310,7 @@ describe("mapBachsPayoutResponse", () => {
   it("maps payout lists with the requested page", () => {
     const page = mapBachsPayoutListResponse(
       { total: 3, items: [payout] },
-      { page: 2, perPage: 25 },
+      { page: 2, perPage: 25, now: new Date("2026-08-07T15:00:00.000Z") },
     );
     expect(page.page).toBe(2);
     expect(page.perPage).toBe(25);
@@ -332,10 +332,12 @@ describe("mapBachsDestinationResponse", () => {
         created_at: "2026-01-24T14:30:00.000Z",
       },
       { name: "Treasury", accountNumber: "0123456789", bankCode: "058", currency: "NGN" as Currency },
+      new Date("2026-08-07T15:00:00.000Z"),
     );
     expect(result.code).toBe("pd_7Kq2mNv4XbR9dLc0");
     expect(result.accountNumber).toBe("0123456789");
     expect(result.bankCode).toBe("058");
+    expect(result.status).toBe("pending_review");
   });
 });
 
@@ -398,5 +400,24 @@ describe("mapBachsWebhookEvent", () => {
     expect(event.originalType).toBe("refund.paid");
     expect(event.receivedAt).toBe(receivedAt);
     expect(event.payload["refund_id"]).toBe("ref_1a2b3c4d5e");
+  });
+});
+
+describe("list-item channel shapes", () => {
+  it("maps the corridor string the retrieve endpoint sends", () => {
+    expect(mapBachsChannel("NGN_CARD")).toBe("card");
+    expect(mapBachsChannel("MOMO_GHS")).toBe("mobile_money");
+  });
+
+  it("maps the object list items send", () => {
+    // Verified live: list items carry { type: "ngn_card", brand, last4 }.
+    expect(mapBachsChannel({ type: "ngn_card" })).toBe("card");
+    expect(mapBachsChannel({ type: "momo_ghs" })).toBe("mobile_money");
+  });
+
+  it("degrades unknown shapes to undefined instead of throwing", () => {
+    expect(mapBachsChannel({})).toBeUndefined();
+    expect(mapBachsChannel(null)).toBeUndefined();
+    expect(mapBachsChannel("")).toBeUndefined();
   });
 });

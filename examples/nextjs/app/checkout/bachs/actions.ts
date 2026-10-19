@@ -38,14 +38,15 @@ export async function startOneTimeCheckout(orderId: string, email: string): Prom
 /**
  * Subscription checkout: requires a catalog cart, so create the product once
  * (dashboard or `client.products.create`) and pass its id here.
+ *
+ * A cart checkout is priced by Bachs, so no `amount` is sent — the total is
+ * only known once the payment exists (verify/fetch or the webhook payload).
  */
 export async function startSubscriptionCheckout(
   productId: string,
   customerId: string,
 ): Promise<CheckoutResult> {
   const result = await client.payments.initialize({
-    // `amount` is ignored on the cart path; the catalog price is authoritative.
-    amount: Money({ amount: 2900, currency: "USD" }),
     reference: PaymentReference(`sub_${customerId}_${Date.now()}`),
     customer: { kind: "existing", providerCustomerId: customerId },
     products: [{ productId, quantity: 1 }],

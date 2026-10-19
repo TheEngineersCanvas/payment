@@ -13,6 +13,12 @@ export interface ProviderConfig {
   readonly publicKey?: string;
   readonly webhookSecret?: string;
   readonly baseUrl?: string;
+  /**
+   * Opts this provider into a plain-`http://` base URL. Only for local stubs
+   * and test harnesses: every real provider requires HTTPS, and an insecure
+   * URL is rejected at construction otherwise.
+   */
+  readonly allowInsecureBaseUrl?: boolean;
   readonly timeoutMs?: number;
   readonly enabled?: boolean;
   readonly options?: Readonly<Record<string, unknown>>;

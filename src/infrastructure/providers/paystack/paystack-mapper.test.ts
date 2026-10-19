@@ -61,8 +61,8 @@ describe("mapPaystackTransactionToPayment", () => {
     expect(payment.id).toBe("12345");
     expect(payment.providerId).toBe("paystack");
     expect(payment.reference).toBe("order-001");
-    expect(payment.amount.amount).toBe(5000000);
-    expect(payment.amount.currency).toBe("NGN");
+    expect(payment.amount?.amount).toBe(5000000);
+    expect(payment.amount?.currency).toBe("NGN");
     expect(payment.fees?.amount).toBe(75000);
     expect(payment.fees?.currency).toBe("NGN");
     expect(payment.netAmount?.amount).toBe(4925000);
@@ -135,7 +135,7 @@ describe("mapInitializeResponse", () => {
     expect(payment.status.kind).toBe("initialized");
     expect(payment.authorizationUrl).toBe("https://checkout.paystack.com/test");
     expect(payment.accessCode).toBe("ACC_123");
-    expect(payment.amount.amount).toBe(5000);
+    expect(payment.amount?.amount).toBe(5000);
     expect(payment.customer.email).toBe("test@example.com");
     expect(payment.id).toBeUndefined();
     expect(payment.reference).toBe("order-001");
@@ -159,6 +159,8 @@ describe("mapPaystackListResponse", () => {
   });
 });
 
+const NOW = new Date("2026-07-20T12:00:00.000Z");
+
 describe("mapPaystackWebhookEvent", () => {
   it("maps charge.success to payment.succeeded", () => {
     const webhook: PaystackWebhookEvent = {
@@ -166,7 +168,7 @@ describe("mapPaystackWebhookEvent", () => {
       data: SAMPLE_TX,
     };
 
-    const event = mapPaystackWebhookEvent(webhook);
+    const event = mapPaystackWebhookEvent(webhook, JSON.stringify(webhook), NOW);
     expect(event.type).toBe("payment.succeeded");
     expect(event.originalType).toBe("charge.success");
     expect(event.provider).toBe("paystack");
@@ -178,7 +180,7 @@ describe("mapPaystackWebhookEvent", () => {
       data: { ...SAMPLE_TX, status: "failed" },
     };
 
-    const event = mapPaystackWebhookEvent(webhook);
+    const event = mapPaystackWebhookEvent(webhook, JSON.stringify(webhook), NOW);
     expect(event.type).toBe("payment.failed");
   });
 
@@ -188,7 +190,7 @@ describe("mapPaystackWebhookEvent", () => {
       data: SAMPLE_TX,
     };
 
-    const event = mapPaystackWebhookEvent(webhook);
+    const event = mapPaystackWebhookEvent(webhook, JSON.stringify(webhook), NOW);
     expect(event.type).toBe("transfer.succeeded");
   });
 
@@ -198,7 +200,7 @@ describe("mapPaystackWebhookEvent", () => {
       data: SAMPLE_TX,
     };
 
-    const event = mapPaystackWebhookEvent(webhook);
+    const event = mapPaystackWebhookEvent(webhook, JSON.stringify(webhook), NOW);
     expect(event.type).toBe("transfer.failed");
   });
 
@@ -208,13 +210,13 @@ describe("mapPaystackWebhookEvent", () => {
       data: SAMPLE_TX,
     };
 
-    const event = mapPaystackWebhookEvent(webhook);
+    const event = mapPaystackWebhookEvent(webhook, JSON.stringify(webhook), NOW);
     expect(event.type).toBe("transfer.reversed");
   });
 });
 
 describe("mapPaystackRefundResponse", () => {
-  it("maps a refund response", () => {
+  it("maps a Create Refund response (transaction as an object)", () => {
     const response: PaystackRefundResponse = {
       status: true,
       message: "Refund processed",
@@ -231,11 +233,138 @@ describe("mapPaystackRefundResponse", () => {
       },
     };
 
-    const refund = mapPaystackRefundResponse(response);
+    const refund = mapPaystackRefundResponse(response, NOW);
     expect(refund.status).toBe("succeeded");
     expect(refund.paymentId).toBe("12345");
     expect(refund.amount.amount).toBe(5000000);
     expect(refund.reason).toBe("Customer request");
+    expect(refund.createdAt.toISOString()).toBe("2026-07-15T00:00:00.000Z");
+  });
+
+  it("maps a Fetch Refund response (transaction as a numeric id)", () => {
+    // Shape taken from https://paystack.com/docs/api/refund/#fetch
+    const response: PaystackRefundResponse = {
+      status: true,
+      message: "Refund retrieved",
+      data: {
+        id: 1,
+        transaction: 1641,
+        amount: 500000,
+        currency: "NGN",
+        status: "processed",
+        merchant_note: "xxx",
+        createdAt: "2017-09-24T21:10:59.000Z",
+        updatedAt: "2018-01-18T11:59:56.000Z",
+      },
+    };
+
+    const refund = mapPaystackRefundResponse(response, NOW);
+
+    expect(refund.paymentId).toBe("1641");
+    expect(refund.status).toBe("succeeded");
+    expect(refund.createdAt.toISOString()).toBe("2017-09-24T21:10:59.000Z");
+  });
+
+  it("maps a List Refunds response (snake_case timestamps)", () => {
+    const response: PaystackRefundResponse = {
+      status: true,
+      message: "Refunds retrieved",
+      data: {
+        id: 2,
+        transaction: 323896,
+        amount: 500000,
+        currency: "NGN",
+        status: "pending",
+        merchant_note: "xxx",
+        created_at: "2017-09-24T21:11:53.000Z",
+        updated_at: "2017-09-24T21:11:53.000Z",
+      },
+    };
+
+    const refund = mapPaystackRefundResponse(response, NOW);
+
+    expect(refund.paymentId).toBe("323896");
+    expect(refund.status).toBe("pending");
+    expect(refund.createdAt.toISOString()).toBe("2017-09-24T21:11:53.000Z");
+  });
+
+  it("surfaces needs-attention without calling it a failure", () => {
+    const response: PaystackRefundResponse = {
+      status: true,
+      message: "Refund needs attention",
+      data: {
+        id: 3,
+        transaction: 3298598423,
+        amount: 20000,
+        currency: "NGN",
+        status: "needs-attention",
+        merchant_note: null,
+        createdAt: "2025-10-13T15:00:00.000Z",
+        updatedAt: "2025-10-13T15:02:00.000Z",
+      },
+    };
+
+    const refund = mapPaystackRefundResponse(response, NOW);
+
+    expect(refund.status).toBe("pending");
+    expect(refund.providerStatus).toBe("needs-attention");
+  });
+
+  it("falls back to the receipt time when neither timestamp form is present", () => {
+    const response: PaystackRefundResponse = {
+      status: true,
+      message: "Refund",
+      data: {
+        id: 4,
+        transaction: 5,
+        amount: 100,
+        currency: "NGN",
+        status: "processing",
+        merchant_note: null,
+      },
+    };
+
+    const refund = mapPaystackRefundResponse(response, NOW);
+
+    expect(refund.createdAt).toBe(NOW);
+  });
+});
+
+describe("mapPaystackWebhookEvent identity", () => {
+  it("derives a stable content-hash id when the payload carries no id", () => {
+    const webhook = {
+      event: "customeridentification.failed",
+      data: { customer_code: "CUS_x", email: "a@b.co" },
+    } as unknown as PaystackWebhookEvent;
+    const rawBody = JSON.stringify(webhook);
+
+    const first = mapPaystackWebhookEvent(webhook, rawBody, NOW);
+    const second = mapPaystackWebhookEvent(webhook, rawBody, NOW);
+    const other = mapPaystackWebhookEvent(webhook, `${rawBody} `, NOW);
+
+    expect(first.id).toBe(second.id);
+    expect(first.id).not.toBe("undefined");
+    expect(other.id).not.toBe(first.id);
+    expect(first.id.startsWith("sha256:")).toBe(true);
+  });
+
+  it("uses the resource id when the payload carries one", () => {
+    const webhook: PaystackWebhookEvent = { event: "charge.success", data: SAMPLE_TX };
+
+    expect(mapPaystackWebhookEvent(webhook, "{}", NOW).id).toBe("12345");
+  });
+
+  it("normalises refund.processing instead of reporting an unknown payment event", () => {
+    // Documented event family: refund.pending -> refund.processing -> refund.processed
+    const webhook = {
+      event: "refund.processing",
+      data: { id: 3018284, status: "processing" },
+    } as unknown as PaystackWebhookEvent;
+
+    const event = mapPaystackWebhookEvent(webhook, JSON.stringify(webhook), NOW);
+
+    expect(event.type).toBe("refund.initiated");
+    expect(event.originalType).toBe("refund.processing");
   });
 });
 
@@ -276,8 +405,8 @@ describe("Paystack business error guards", () => {
       data: null as unknown as PaystackRefundResponse["data"],
     };
 
-    expect(() => mapPaystackRefundResponse(response)).toThrow(ProviderError);
-    expect(() => mapPaystackRefundResponse(response)).toThrow("Duplicate refund reference");
+    expect(() => mapPaystackRefundResponse(response, NOW)).toThrow(ProviderError);
+    expect(() => mapPaystackRefundResponse(response, NOW)).toThrow("Duplicate refund reference");
   });
 });
 

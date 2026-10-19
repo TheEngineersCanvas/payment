@@ -18,7 +18,7 @@ import { computeRetryDelayMs, parseRetryAfterMs } from "./retry-policy.js";
 
 const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 const DEFAULT_TIMEOUT_MS = 30_000;
-const MAX_RETRIES = 1;
+const DEFAULT_MAX_RETRIES = 1;
 
 /** Minimal structural view of response headers, so no DOM/undici types leak in. */
 interface ResponseHeadersLike {
@@ -28,6 +28,10 @@ interface ResponseHeadersLike {
 export interface FetchHttpClientConfig {
   readonly baseUrl?: string;
   readonly defaultTimeoutMs?: number;
+  /** Retries for idempotent requests. Defaults to 1. */
+  readonly maxRetries?: number;
+  /** Base delay before a retry, before jitter. Defaults to 500 ms. */
+  readonly retryBaseDelayMs?: number;
   readonly correlationId?: string;
   readonly provider?: Provider;
   readonly logger?: Logger;
@@ -36,6 +40,8 @@ export interface FetchHttpClientConfig {
 export class FetchHttpClient implements HttpClient {
   private readonly baseUrl?: string;
   private readonly defaultTimeoutMs: number;
+  private readonly maxRetries: number;
+  private readonly retryBaseDelayMs?: number;
   private readonly correlationId?: string;
   private readonly provider?: Provider;
   private readonly logger?: Logger;
@@ -43,23 +49,31 @@ export class FetchHttpClient implements HttpClient {
   constructor(config: FetchHttpClientConfig = {}) {
     this.baseUrl = config.baseUrl;
     this.defaultTimeoutMs = config.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.maxRetries = config.maxRetries ?? DEFAULT_MAX_RETRIES;
+    this.retryBaseDelayMs = config.retryBaseDelayMs;
     this.correlationId = config.correlationId;
     this.provider = config.provider;
     this.logger = config.logger;
   }
 
   async send(request: HttpRequest): Promise<Result<HttpResponse, PaymentError>> {
-    const url = this.buildUrl(request.url);
+    const builtUrl = this.tryBuildUrl(request.url);
+    if (!builtUrl.ok) return builtUrl;
+    const url = builtUrl.value;
+
     const timeoutMs = request.timeoutMs ?? this.defaultTimeoutMs;
     const isRetryable = request.isRetryable ?? IDEMPOTENT_METHODS.has(request.method);
 
     let lastError: PaymentError | undefined;
 
-    const maxAttempts = isRetryable ? 1 + MAX_RETRIES : 1;
+    const maxAttempts = isRetryable ? 1 + this.maxRetries : 1;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (attempt > 0) {
-        const delayMs = computeRetryDelayMs({ retryAfterMs: retryAfterFromError(lastError) });
+        const delayMs = computeRetryDelayMs({
+          retryAfterMs: retryAfterFromError(lastError),
+          baseDelayMs: this.retryBaseDelayMs,
+        });
         this.logger?.debug("retrying HTTP request", {
           method: request.method,
           url,
@@ -168,7 +182,13 @@ export class FetchHttpClient implements HttpClient {
     }
   }
 
-  private buildUrl(pathOrUrl: string): string {
+  /**
+   * Resolves the request URL, reporting an insecure one as a `Result` rather
+   * than throwing out of `send`. `createPaymentClient` already rejects insecure
+   * base URLs at construction; this is the last line of defence for URLs built
+   * by an adapter.
+   */
+  private tryBuildUrl(pathOrUrl: string): Result<string, PaymentError> {
     const resolved = pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")
       ? pathOrUrl
       : this.baseUrl
@@ -176,13 +196,13 @@ export class FetchHttpClient implements HttpClient {
         : pathOrUrl;
 
     if (resolved.startsWith("http://")) {
-      throw new NetworkError(`HTTP URLs are not allowed: ${resolved}`, {
+      return err(new NetworkError(`HTTP URLs are not allowed: ${resolved}`, {
         provider: this.provider,
         meta: { url: resolved },
-      });
+      }));
     }
 
-    return resolved;
+    return ok(resolved);
   }
 
   private mapError(

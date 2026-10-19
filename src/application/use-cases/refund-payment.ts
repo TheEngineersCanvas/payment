@@ -46,7 +46,7 @@ export async function refundPayment(
 
   const providerInput = {
     paymentId: input.paymentId,
-    amount: input.amount?.amount,
+    amount: input.amount,
     reason: input.reason,
     reference: input.reference ?? correlationId,
     idempotencyKey: input.idempotencyKey,

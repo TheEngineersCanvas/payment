@@ -116,7 +116,6 @@ describe("Bachs subscription surface", () => {
       http.on("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
 
       const result = await adapter.initialize({
-        amount: Money({ amount: 0, currency: "USD" }),
         reference: PaymentReference("order-pro-1"),
         customer: { kind: "new", email: "jane@example.com", name: "Jane" },
         products: [{ productId: "prod_abc123", quantity: 1 }],
@@ -135,7 +134,6 @@ describe("Bachs subscription surface", () => {
       http.on("POST", `${BASE_URL}/v1/checkout-sessions`, { status: 201, body: checkoutJson });
 
       await adapter.initialize({
-        amount: Money({ amount: 0, currency: "USD" }),
         reference: PaymentReference("order-pwyw-1"),
         customer: { kind: "new", email: "jane@example.com" },
         products: [{ productId: "prod_custom", amount: Money({ amount: 1500, currency: "USD" }) }],
