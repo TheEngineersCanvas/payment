@@ -72,6 +72,10 @@ jobs:
           bun-version: latest
       - name: Install
         run: bun install --frozen-lockfile
+      # The package audit reads the exported files, so the clean checkout needs
+      # a build first. dist/ is gitignored.
+      - name: Build
+        run: bun run build
       - name: Types resolution (attw)
         run: bunx @arethetypeswrong/cli --pack .
       - name: Publint

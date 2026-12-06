@@ -186,10 +186,10 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 ## LL-015: A working tree with build artifacts hides clean-checkout failures
 
-**Problem:** `bun run verify` passed locally, but a fresh checkout failed at `check-types`: the examples import `@theengineerscanvas/payment` by name, the package's `exports` map points at `dist/`, and `dist/` is gitignored. The local run only passed because a previous build was still on disk. CI and the release workflow start from a clean checkout, so the release gate would have failed before publishing.
+**Problem:** `bun run verify` passed locally, but a fresh checkout failed at `check-types`: the examples import `@theengineerscanvas/payment` by name, the package's `exports` map points at `dist/`, and `dist/` is gitignored. The local run only passed because a previous build was still on disk. The first post-release CI run then failed the `package` job for the same reason: `publint` was asked to audit `exports` targets that had never been built.
 
-**Root Cause:** Example code was written as a consumer would write it (correctly), but the TypeScript config had no source mapping for the self-reference. A local build artifact masked the missing mapping. The test was validating the working tree, not the repository.
+**Root Cause:** Checks that read build output were being run without a build step, and a local `dist/` masked it. The jobs were validating the working tree, not the repository.
 
-**Resolution:** `tsconfig.examples.json` maps `@theengineerscanvas/payment` to `src/public-api/index.ts` and `/nestjs` to `src/adapters/nestjs/index.ts`. Package resolution is still validated separately by `attw`, `publint`, and the dist smoke tests.
+**Resolution:** `tsconfig.examples.json` maps `@theengineerscanvas/payment` to `src/public-api/index.ts` and `/nestjs` to `src/adapters/nestjs/index.ts`. The CI `package` job now runs `bun run build` before `attw` and `publint`. Package resolution is still validated separately by those audits and the dist smoke tests.
 
 **Prevention:** Before claiming a release is green, run the same gate from a clean checkout or temporarily remove `dist/`. Treat build output as absent unless the command explicitly builds it. Source-level API checks and packaged-artifact checks need separate fixtures.

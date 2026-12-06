@@ -51,6 +51,7 @@ RC16 code is complete and green (`bun check-types` incl. examples, `bun run lint
 - **Packaging:** published on public npm as `@theengineerscanvas/payment@0.1.0-rc.16`; `attw` 🟢 for node10 / node16-CJS / node16-ESM / bundler on `.`, `./nestjs`, `./package.json`; `publint` clean apart from the `sideEffects` suggestion
 - **Release:** `latest` and `next` both point at `0.1.0-rc.16`. Future `v*` tags publish through the release workflow with provenance.
 - **Lint:** 0 errors; architecture enforced by `tests/contract/layer-boundaries.spec.ts` (ESLint boundaries rule still inert — debt #31)
+- **CI:** Node 18/20/22 runtime matrix + quality + package audit; the package job builds before `attw`/`publint`, and integration tests have a 10 s timeout
 - **Dependencies:** zero runtime dependencies
 - **Docs:** 14 documentation files + agent artifacts shipped + 5 examples
 - **Version:** 0.1.0-rc.16

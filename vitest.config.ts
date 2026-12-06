@@ -4,6 +4,10 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "tests/**/*.spec.ts"],
     exclude: ["tests/smoke/**"],
+    // Integration tests start local HTTP servers; Node 18 CI runners have
+    // exceeded the 5 s default while waiting for a request.
+    testTimeout: 10_000,
+    hookTimeout: 10_000,
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
