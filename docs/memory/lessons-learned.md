@@ -1,6 +1,6 @@
 # Project Memory: Lessons Learned
 
-**Last updated:** 2026-10-15
+**Last updated:** 2026-12-06
 
 ---
 
@@ -58,9 +58,9 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 ## LL-005: Public API barrel must mirror docs/public-api.md; both must be guarded by a contract test
 
-**Problem:** The `public-api/index.ts` barrel was missing 20+ types that were documented in `docs/public-api.md` and used in the README examples. TypeScript consumers importing `Payment`, `HealthStatus`, `PaymentStatus`, etc. from `@TheEngineersCanvas/payment` got `Module has no exported member`. This was only caught after a detailed manual code review of every type used in the docs vs. every `export` line in the barrel.
+**Problem:** The `public-api/index.ts` barrel was missing 20+ types that were documented in `docs/public-api.md` and used in the README examples. TypeScript consumers importing `Payment`, `HealthStatus`, `PaymentStatus`, etc. from `@theengineerscanvas/payment` got `Module has no exported member`. This was only caught after a detailed manual code review of every type used in the docs vs. every `export` line in the barrel.
 
-**Root Cause:** The barrel was hand-maintained without an automated check. As new types were added to the codebase and documented, nobody validated that the barrel kept pace. The build (`tsup`) and type checker (`tsc --noEmit`) both pass even when the barrel is incomplete because internal imports work fine — the bug only surfaces when an external consumer tries to import from `@TheEngineersCanvas/payment`.
+**Root Cause:** The barrel was hand-maintained without an automated check. As new types were added to the codebase and documented, nobody validated that the barrel kept pace. The build (`tsup`) and type checker (`tsc --noEmit`) both pass even when the barrel is incomplete because internal imports work fine — the bug only surfaces when an external consumer tries to import from `@theengineerscanvas/payment`.
 
 **Resolution:** 
 1. Exported all missing types from the public barrel.
@@ -72,7 +72,7 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 ## LL-006: A dual type+value factory must be exported as a value — `export type` lies to runtime consumers
 
-**Problem:** `Currency` is both a branded type and a runtime factory function (`Currency("NGN")`), but the public barrel declared `export type { Currency }`. tsup dropped it from the runtime exports of BOTH the ESM and CJS bundles, yet the generated `.d.ts` still declared `declare function Currency(...)`. Consumers' TypeScript compiled fine; at runtime `require("@TheEngineersCanvas/payment").Currency` was `undefined`, crashing a consumer application at runtime (Tech Debt #20). Docs (`docs/public-api.md`) and README examples even documented and used `Currency("NGN")` — the SDK had lied to consumers since RC1.
+**Problem:** `Currency` is both a branded type and a runtime factory function (`Currency("NGN")`), but the public barrel declared `export type { Currency }`. tsup dropped it from the runtime exports of BOTH the ESM and CJS bundles, yet the generated `.d.ts` still declared `declare function Currency(...)`. Consumers' TypeScript compiled fine; at runtime `require("@theengineerscanvas/payment").Currency` was `undefined`, crashing a consumer application at runtime (Tech Debt #20). Docs (`docs/public-api.md`) and README examples even documented and used `Currency("NGN")` — the SDK had lied to consumers since RC1.
 
 **Root Cause:** `export type { X }` was used for a symbol that is a runtime value (a factory function), so the name existed only at the type level. Nothing failed in-repo: internal code imported the function directly from `currency.ts`, the build passed, and the contract test had papered over the gap with a cast (`"NGN" as Parameters<typeof Money>[0]["currency"]`) instead of flagging it.
 
@@ -169,3 +169,27 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 **Resolution:** `ZERO_DECIMAL_CURRENCIES` is empty, with a comment naming the probe that established it, a round-trip regression test, and `bun run sandbox:xof` to re-check after any provider change. The same run also corrected the record on settlement-currency refunds (a USD 20.00 checkout charges as NGN 28,984.85 and refunds in USD) and on webhook payloads, which are not the REST payloads (`charge_id`, uppercase `status`, `"None"` amounts).
 
 **Prevention:** For any value that crosses a provider boundary, the question is not "what does the standard say" but "what does this provider store". Run the probe scripts in `docs/bachs-sandbox-validation.md` when integrating a currency, and treat a provider's own dashboard/API response as the contract of record.
+
+---
+
+## LL-014: A packed tarball is not proof that a package is installable
+
+**Problem:** The integration checklist marked "Install from GitHub Packages" as verified because the README had `.npmrc` instructions and `npm pack --dry-run` produced the expected files. The consumer still could not install the package: nothing had been published, the package name contained uppercase letters that npm rejects, and the version string `0.1.0-RC16` sorts below `0.1.0-RC2` as text.
+
+**Root Cause:** Packaging checks were local and self-referential. They proved the source tree could produce a tarball, not that a clean consumer could resolve the package from a registry. The registry, the package name, and the version ordering are all external contracts.
+
+**Resolution:** The package was renamed to the lowercase `@theengineerscanvas/payment`, versions moved to `0.1.0-rc.N`, and distribution switched to public npm. The checklist now requires an actual `npm view` and a clean-room install, not a README claim.
+
+**Prevention:** For any published package, the release gate ends with a clean-room install from the registry (`bun add --exact …` in an empty directory) plus an ESM and CJS smoke import. Publish under the real name; never validate only the tarball.
+
+---
+
+## LL-015: A working tree with build artifacts hides clean-checkout failures
+
+**Problem:** `bun run verify` passed locally, but a fresh checkout failed at `check-types`: the examples import `@theengineerscanvas/payment` by name, the package's `exports` map points at `dist/`, and `dist/` is gitignored. The local run only passed because a previous build was still on disk. CI and the release workflow start from a clean checkout, so the release gate would have failed before publishing.
+
+**Root Cause:** Example code was written as a consumer would write it (correctly), but the TypeScript config had no source mapping for the self-reference. A local build artifact masked the missing mapping. The test was validating the working tree, not the repository.
+
+**Resolution:** `tsconfig.examples.json` maps `@theengineerscanvas/payment` to `src/public-api/index.ts` and `/nestjs` to `src/adapters/nestjs/index.ts`. Package resolution is still validated separately by `attw`, `publint`, and the dist smoke tests.
+
+**Prevention:** Before claiming a release is green, run the same gate from a clean checkout or temporarily remove `dist/`. Treat build output as absent unless the command explicitly builds it. Source-level API checks and packaged-artifact checks need separate fixtures.

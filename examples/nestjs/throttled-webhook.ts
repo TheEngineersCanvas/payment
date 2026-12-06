@@ -1,5 +1,5 @@
 import { Module } from "@nestjs/common";
-import { PaymentModule } from "@TheEngineersCanvas/payment/nestjs";
+import { PaymentModule } from "@theengineerscanvas/payment/nestjs";
 
 /**
  * Rate-limited webhook controller using the SDK's built-in

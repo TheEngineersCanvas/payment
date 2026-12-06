@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { createPaymentClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, Money, PaymentReference } from "@theengineerscanvas/payment";
 
 const app = new Hono();
 

@@ -1,4 +1,4 @@
-# @TheEngineersCanvas/payment
+# @theengineerscanvas/payment
 
 Framework-agnostic payment abstraction SDK by TheEngineersCanvas.
 
@@ -6,32 +6,27 @@ Provider-agnostic TypeScript SDK for payment processing. One API, any provider.
 
 ## Install
 
-The package is published to GitHub Packages, so the scope has to be pointed at
-that registry and authenticated with a token that has `read:packages`:
-
-```ini
-# .npmrc
-@TheEngineersCanvas:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
-```
+The package is public on npm, so no registry token or `.npmrc` is required.
 
 ```bash
-bun add @TheEngineersCanvas/payment
+bun add --exact @theengineerscanvas/payment@0.1.0-rc.16
 ```
 or
 ```bash
-npm install @TheEngineersCanvas/payment
+npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.16
 ```
 
-> **Pre-1.0.** The package is at `0.1.0-RC`. Only the exports of
-> `src/public-api/index.ts` are protected by the versioning policy, and the
-> provider adapters are validated against recorded contracts plus the Paystack
-> test mode; see [docs/versioning.md](docs/versioning.md).
+> **Pre-1.0.** Release candidates use the semver form `0.1.0-rc.N`. RC16 is the
+> current `latest`; later RCs are published under the `next` dist-tag until
+> 1.0.0. Pin the exact version — breaking changes are allowed between RCs. Only
+> the exports of `src/public-api/index.ts` are protected by the versioning
+> policy, and the provider adapters are validated against recorded contracts
+> plus the Paystack test mode; see [docs/versioning.md](docs/versioning.md).
 
 ## Quickstart
 
 ```ts
-import { createPaymentClient, Money, Currency, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, Money, Currency, PaymentReference } from "@theengineerscanvas/payment";
 
 const tec = createPaymentClient({
   providers: {
@@ -111,7 +106,7 @@ const transfer = await tec.transfers.initiate({
 ### NestJS
 
 ```ts
-import { PaymentModule } from "@TheEngineersCanvas/payment/nestjs";
+import { PaymentModule } from "@theengineerscanvas/payment/nestjs";
 
 @Module({
   imports: [
@@ -144,7 +139,7 @@ PaymentModule.forRootAsync({
 Then inject `PaymentService` (idiomatic) or the raw client via `@Inject(TEC_PAYMENT_CLIENT)`:
 
 ```ts
-import { PaymentService } from "@TheEngineersCanvas/payment/nestjs";
+import { PaymentService } from "@theengineerscanvas/payment/nestjs";
 
 @Injectable()
 export class MyService {
@@ -176,8 +171,8 @@ will fail silently. To disable the built-in controller and provide your own:
 export class AppModule {}
 
 // custom webhook controller with explicit constructor forwarding
-import { WebhookController, TEC_PAYMENT_CLIENT } from "@TheEngineersCanvas/payment/nestjs";
-import type { PaymentClient } from "@TheEngineersCanvas/payment";
+import { WebhookController, TEC_PAYMENT_CLIENT } from "@theengineerscanvas/payment/nestjs";
+import type { PaymentClient } from "@theengineerscanvas/payment";
 
 @Controller("webhooks/my-path")
 export class MyController extends WebhookController {
@@ -267,7 +262,7 @@ The SDK ships `MockHttpClient` and `createMockClient()` for integration testing
 without hitting the live provider API:
 
 ```ts
-import { createMockClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createMockClient, Money, PaymentReference } from "@theengineerscanvas/payment";
 
 const { client, http } = createMockClient();
 
@@ -311,6 +306,14 @@ bun run test:coverage  # vitest with v8 coverage
 bun run build          # tsup (ESM + CJS + d.ts)
 bun run verify         # Full pipeline: types → lint → test → build
 ```
+
+## Release
+
+Releases are published to public npm. Push a `v*` tag to run
+`.github/workflows/release.yml`; the workflow verifies the tag against
+`package.json`, runs the full verification pipeline, and publishes with
+provenance. The first RC is published manually; see
+`scripts/publish-checklist.sh`.
 
 ## Version Policy
 

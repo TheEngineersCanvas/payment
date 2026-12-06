@@ -1,6 +1,6 @@
 # Provider Guide
 
-A focused guide on implementing a new payment provider adapter for `@TheEngineersCanvas/payment`.
+A focused guide on implementing a new payment provider adapter for `@theengineerscanvas/payment`.
 
 ## Provider Contract Checklist
 

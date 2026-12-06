@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0-RC16] — Unreleased
+## [0.1.0-rc.16] — 2026-12-06
 
 Live Bachs sandbox validation, plus the defects it found.
 
@@ -18,6 +18,7 @@ Live Bachs sandbox validation, plus the defects it found.
 - **The Next.js webhook example now declares `runtime = "nodejs"` and `dynamic = "force-dynamic"`.** The SDK imports `node:crypto`, so the Edge runtime cannot serve the route; the signature is read from the forwarded headers rather than pre-extracted.
 - **The Next.js catalog-checkout example passed `amount` with `products`**, which the RC15 union rejects. Examples are now type-checked in CI (`tsconfig.examples.json`), so this class of drift fails the build.
 - **`createMockClient({ provider: "bachs" })` pointed at Paystack's host.** The recorded URLs now name the provider under test.
+- **A clean checkout could not run `check-types`.** Examples import the package by name, and TypeScript resolved that self-reference to the gitignored `dist/`; `tsconfig.examples.json` now maps the name to `src/public-api/index.ts` (and `/nestjs` to the source adapter), while `attw`, `publint`, and the dist smoke tests still validate packaged resolution.
 
 ### Added
 
@@ -29,9 +30,13 @@ Live Bachs sandbox validation, plus the defects it found.
 - **Webhook tooling** — `scripts/webhook-receiver.ts` verifies real deliveries with the SDK; three real captured payloads are committed as fixtures (bodies only — the endpoint secret is not).
 - **`docs/bachs-sandbox-validation.md`** — runbook: endpoint fields, commands, and what the run proved.
 - **Docs are now shipped in the tarball**, so the README's relative links resolve for an installed consumer.
+- **Tag-driven npm release workflow** — `.github/workflows/release.yml` verifies the tag against `package.json`, runs the full pipeline, and publishes future RCs with provenance; RC16 is published manually so the npm package and trusted publisher can be created.
 
 ### Changed
 
+- **The package is now distributed on public npm as `@theengineerscanvas/payment`.** The scope is lowercase because npm rejects uppercase in new package names. Consumers must update their import specifiers; this is a pre-1.0 breaking change.
+- **Release candidates use the ordering-safe semver form `0.1.0-rc.N`.** The historical `RC16` label sorts below `RC2` as text; `rc.16` sorts correctly. RC16 is published under both `latest` and `next`; later RCs use `next` until 1.0.0.
+- GitHub Packages and its `.npmrc` token instructions are retired. Installing from public npm requires no registry authentication.
 - The roadmap's Bachs half of the v1.0.0 gate is checked; Paystack test mode remains.
 
 ## [0.1.0-RC15] — Unreleased

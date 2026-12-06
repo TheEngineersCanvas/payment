@@ -1,13 +1,13 @@
 # Public API
 
-Complete public API reference for `@TheEngineersCanvas/payment`.
+Complete public API reference for `@theengineerscanvas/payment`.
 
 ## createPaymentClient(config)
 
 Factory function. Returns a `PaymentClient`.
 
 ```ts
-import { createPaymentClient } from "@TheEngineersCanvas/payment";
+import { createPaymentClient } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {

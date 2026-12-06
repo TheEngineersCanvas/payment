@@ -1,13 +1,13 @@
 # Bachs Integration Guide
 
-How to take payments with Bachs through `@TheEngineersCanvas/payment`. The adapter covers
+How to take payments with Bachs through `@theengineerscanvas/payment`. The adapter covers
 one-time payments (hosted checkout), refunds, signed webhooks, and payouts. Subscriptions,
 products, and customer-portal sessions arrive in v0.1.0-RC11.
 
 ## 1. Configure the client
 
 ```ts
-import { createPaymentClient } from "@TheEngineersCanvas/payment";
+import { createPaymentClient } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {
@@ -54,7 +54,7 @@ Two boundaries worth knowing:
 ## 3. Take a payment
 
 ```ts
-import { Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { Money, PaymentReference } from "@theengineerscanvas/payment";
 
 const result = await client.payments.initialize({
   amount: Money({ amount: 7500000, currency: "NGN" }),   // ₦75,000.00
@@ -269,7 +269,7 @@ Completion arrives as `collection.succeeded` plus `customer.subscription.created
 ### Manage subscriptions
 
 ```ts
-import { isSubscriptionActive } from "@TheEngineersCanvas/payment";
+import { isSubscriptionActive } from "@theengineerscanvas/payment";
 
 const listed = await client.subscriptions.list({ customerId, status: "active" });
 if (listed.ok) {

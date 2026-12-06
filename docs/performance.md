@@ -1,6 +1,6 @@
 # Performance
 
-Performance characteristics of `@TheEngineersCanvas/payment`.
+Performance characteristics of `@theengineerscanvas/payment`.
 
 ## Zero-Overhead Design
 

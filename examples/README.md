@@ -1,4 +1,4 @@
-# @TheEngineersCanvas/payment Examples
+# @theengineerscanvas/payment Examples
 
 Example integrations for popular Node.js frameworks.
 
@@ -60,11 +60,9 @@ Each example is self-contained. Copy the relevant files into your project.
 All examples require:
 
 ```bash
-bun add @TheEngineersCanvas/payment
-
-or
-
-npm install @TheEngineersCanvas/payment
+bun add --exact @theengineerscanvas/payment@0.1.0-rc.16
+# or
+npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.16
 ```
 
 Set environment variables:

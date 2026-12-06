@@ -1,6 +1,18 @@
 # Migration Guide
 
-Migrating from direct provider SDK usage to `@TheEngineersCanvas/payment`.
+Migrating from direct provider SDK usage to `@theengineerscanvas/payment`.
+
+## Upgrading from the pre-public builds
+
+The package moved to public npm under a lowercase scope in RC16:
+
+- Replace every `@TheEngineersCanvas/payment` import with
+  `@theengineerscanvas/payment` (including the `/nestjs` subpath).
+- Pin the exact version: `bun add --exact @theengineerscanvas/payment@0.1.0-rc.16`.
+- Version labels use the semver form `0.1.0-rc.N`; the old `RC16` label is
+  historical. Use `0.1.0-rc.16` in `package.json` and install commands.
+- Remove any GitHub Packages `.npmrc` token configuration; public npm needs no
+  registry authentication.
 
 ## Why Migrate
 
@@ -50,10 +62,10 @@ app.post("/webhooks/paystack", express.raw({ type: "application/json" }), async 
 });
 ```
 
-## After: @TheEngineersCanvas/payment
+## After: @theengineerscanvas/payment
 
 ```ts
-import { createPaymentClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, Money, PaymentReference } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {
@@ -250,13 +262,13 @@ Behaviour changes that need no code change but are worth knowing:
 
 ## Testing with Mocks
 
-`@TheEngineersCanvas/payment` ships `MockHttpClient` and `createMockClient()` for
+`@theengineerscanvas/payment` ships `MockHttpClient` and `createMockClient()` for
 integration testing without hitting the live provider API.
 
 ### Basic Mock Setup
 
 ```ts
-import { createMockClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createMockClient, Money, PaymentReference } from "@theengineerscanvas/payment";
 
 const { client, http } = createMockClient();
 
@@ -366,7 +378,7 @@ expect(result.value.type).toBe("payment.succeeded");
 
 ```ts
 import { Test } from "@nestjs/testing";
-import { createMockClient } from "@TheEngineersCanvas/payment";
+import { createMockClient } from "@theengineerscanvas/payment";
 
 const { client, http } = createMockClient();
 

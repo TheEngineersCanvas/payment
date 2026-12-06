@@ -1,6 +1,6 @@
 # Concurrency
 
-Concurrency model and thread safety of `@TheEngineersCanvas/payment`.
+Concurrency model and thread safety of `@theengineerscanvas/payment`.
 
 ## Single-Threaded Event Loop
 

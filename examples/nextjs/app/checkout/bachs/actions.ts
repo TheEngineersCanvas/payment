@@ -2,7 +2,7 @@
 
 "use server";
 
-import { createPaymentClient, Money, PaymentReference, RecurringCadence } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, Money, PaymentReference, RecurringCadence } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {

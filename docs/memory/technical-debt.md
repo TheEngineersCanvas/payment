@@ -1,6 +1,6 @@
 # Project Memory: Technical Debt
 
-**Last updated:** 2026-10-15
+**Last updated:** 2026-12-06
 
 ---
 
@@ -8,7 +8,7 @@
 
 | # | Issue | Resolution |
 |---|-------|------------|
-| 20 | `Currency` missing from runtime exports — CJS `require("@TheEngineersCanvas/payment").Currency` was `undefined` while `.d.ts` declared a callable function (found during a consumer integration) | Public barrel changed `export type { Currency }` → `export { Currency }` in `src/public-api/index.ts`. Contract test now calls `Currency("NGN")` as a value (type-level regression guard) plus a runtime-factory behavior test. Added dist smoke tests (`tests/smoke/dist-currency.spec.ts`, `bun run test:dist`) that spawn real `node` against the built CJS and ESM artifacts, asserting `Currency`, `Money`, `MinorUnits`, `PaymentReference` are runtime exports. Wired into `scripts/verify-build.sh`. |
+| 20 | `Currency` missing from runtime exports — CJS `require("@theengineerscanvas/payment").Currency` was `undefined` while `.d.ts` declared a callable function (found during a consumer integration) | Public barrel changed `export type { Currency }` → `export { Currency }` in `src/public-api/index.ts`. Contract test now calls `Currency("NGN")` as a value (type-level regression guard) plus a runtime-factory behavior test. Added dist smoke tests (`tests/smoke/dist-currency.spec.ts`, `bun run test:dist`) that spawn real `node` against the built CJS and ESM artifacts, asserting `Currency`, `Money`, `MinorUnits`, `PaymentReference` are runtime exports. Wired into `scripts/verify-build.sh`. |
 
 ## Current Debt
 
@@ -48,10 +48,11 @@
 | 42 | Subscription lifecycle not live-validated | Recurring products and listing are live; a checkout → renewal → cancel cycle needs a browser payment plus time. | Subscription billing is the least-proven surface in the adapter. | Run the cycle in the sandbox once a recurring checkout can be paid. | Medium |
 | 43 | Sandbox auto-approves payout destinations | Production starts at `pending_review`; the async approval path was not observed. | An integration may assume a destination is immediately usable. | Confirm on the first production destination; `TransferRecipient.status` already reports it. | Low |
 
-## Resolved Debt (v0.1.0-RC16 / sandbox validation)
+## Resolved Debt (v0.1.0-rc.16 / sandbox validation + public npm)
 
 | # | Issue | Resolution |
 |---|-------|------------|
+| — | Uppercase npm scope blocked public publishing, and the README documented GitHub Packages as if it had been verified | Renamed to the lowercase `@theengineerscanvas/payment`, switched versions to the ordering-safe `0.1.0-rc.N`, set `publishConfig.access: public`, removed the token-based `.npmrc` instructions, and added a tag-driven release workflow with provenance. Historical `docs/progress/*` entries keep the old name. |
 | 21 | Currency minor-unit table assumed XOF/XAF were zero-decimal | **Wrong, and 100× costly.** Sandbox probe 2026-10-19: `"1234.56"` sent to XOF/XAF/USD is echoed unchanged and `"1000"` returns `"1000.00"`, so Bachs stores two decimals for *every* fiat currency, ISO 4217 notwithstanding. `ZERO_DECIMAL_CURRENCIES` is now empty and the regression is pinned by a round-trip test. Re-run `bun run sandbox:xof` before changing it. |
 | — | Refunds were sized in the charge currency | Verified live: a USD 20.00 checkout is charged as NGN 28,984.85 with `settlement_currency: "USD"`, and a `"5.00"` partial refund is accepted as USD. The adapter refuses any other currency locally. |
 | — | Settlement lookup could be asked for a checkout id | `GET /v1/payments/charges/{id}` returns `404 Charge not found` for `chk_` ids; the adapter skips the lookup and falls back to the charge currency. |

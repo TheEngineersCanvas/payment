@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { createPaymentClient, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, PaymentReference } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {

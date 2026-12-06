@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { createPaymentClient } from "@TheEngineersCanvas/payment";
+import { createPaymentClient } from "@theengineerscanvas/payment";
 import { NextResponse } from "next/server";
 
 const client = createPaymentClient({

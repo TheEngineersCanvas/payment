@@ -1,5 +1,9 @@
 # ADR-0001: @TheEngineersCanvas/payment — Initial Architecture
 
+> **Naming note (2026-12-06):** the public npm scope is now the lowercase
+> `@theengineerscanvas/payment`; references below keep the historical casing.
+> See `docs/progress/task-023-public-npm-release.md`.
+
 > **Status:** REVISION 2 — design-review revisions applied; awaiting founder re-approval.
 > **Date:** 2026-07-14 (original); 2026-07-14 (revised)
 > **Author:** Principal Software Architect

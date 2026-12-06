@@ -205,7 +205,7 @@ export function buildPublicApiManifest(): PublicApiManifest {
   });
 
   return {
-    name: "@TheEngineersCanvas/payment",
+    name: "@theengineerscanvas/payment",
     version: VERSION,
     description:
       "Provider-agnostic payment SDK: payments, refunds, payouts, products, subscriptions, billing customers, verified webhooks. Paystack and Bachs adapters included.",

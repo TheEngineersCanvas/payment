@@ -1,17 +1,24 @@
 # Project Memory: Important Context
 
-**Last updated:** 2026-07-14
+**Last updated:** 2026-12-06
 
 ---
 
 ## Architecture Rules
 
 1. **Stateless SDK.** The package owns no database, no connection pool, no mutable module-state. All state is the application's responsibility.
-2. **Provider ignorance.** Application code never imports a provider package directly. All provider access goes through `@TheEngineersCanvas/payment`.
+2. **Provider ignorance.** Application code never imports a provider package directly. All provider access goes through `@theengineerscanvas/payment`.
 3. **Dependency inversion.** `domain/` imports nothing outside itself. `application/` only imports `domain/` and shared types. `infrastructure/` implements `application/ports/`.
 4. **Result-over-throw.** Expected errors (provider rejection, network failure) return `Result<T, E>`. Only programmer errors (bad config, invariant broken) throw.
 5. **Branded primitives.** `Money`, `PaymentReference`, `Provider`, `MinorUnits` are all branded types constructed through validating factories. Raw `number` and `string` cannot enter the system at domain boundaries.
 6. **Capabilities are separate ports, not flags on one port.** Payments, transfers, and subscriptions are distinct ports. `ProviderInstance` is `PaymentProvider & Partial<SubscriptionProvider>`; the SDK detects support with `isSubscriptionProvider()` and facades return `UnsupportedProviderError` per call rather than throwing. A provider that only collects one-time payments stays valid.
+
+## Distribution
+
+1. **Public npm, lowercase scope.** The package is `@theengineerscanvas/payment`. npm rejects uppercase letters in new package names, so the historical `@TheEngineersCanvas` casing must never return to package metadata, imports, docs, or examples.
+2. **Pre-1.0 versioning.** Canonical versions are `0.1.0-rc.N`; the numeric prerelease identifier keeps `rc.9 < rc.16`. RC16 is published under `latest`; `next` points at the same version. Later RCs use `next` only until 1.0.0. Consumers pin the exact version because breaking changes are allowed between RCs.
+3. **No registry authentication.** The package is public; there is no `.npmrc` token requirement. GitHub Packages is retired.
+4. **Tag-driven release.** A `v*` tag runs the release workflow, which asserts the tag matches `package.json`, runs `bun run verify`, and publishes with `--provenance`. The first RC is published manually so the npm package and trusted publisher can be created.
 
 ## Business Rules
 

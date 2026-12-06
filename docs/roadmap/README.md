@@ -8,7 +8,7 @@
 | 2 | — | Paystack provider end-to-end: `createPaymentClient`, payment lifecycle, webhooks, refunds, event system | ✅ |
 | 3 | — | Webhooks + refunds hardening: real HMAC verification, `parseWebhook`, `refundPayment`, `RefundService.fetch` | ✅ |
 | 4 | — | Polish & release prep: ESLint boundaries, coverage, docs, examples, publish scripts | ✅ |
-| 5 | — | NestJS adapter (`@TheEngineersCanvas/payment/nestjs`) | ✅ |
+| 5 | — | NestJS adapter (`@theengineerscanvas/payment/nestjs`) | ✅ |
 | 6.1 | v0.1.0-RC3 | SDK polish: `fees`/`netAmount`/`accessCode`, correlation IDs, `fromEnv()` fallback, NestJS `webhookPath` | ✅ |
 | 6.2 | v0.1.0-RC4 | Transfers domain: `client.transfers` (6 methods), 4 transfer events, Paystack adapter, webhook fix | ✅ |
 | 6.3 | v0.1.0-RC5 | DX: `createMockClient` + `MockHttpClient`, throttler example, testing guide | ✅ |
@@ -22,6 +22,7 @@
 | Review fixes | v0.1.0-RC13 | Per-condition exports (CJS types), valid declarations under `skipLibCheck: false`, `Uint8Array` webhook bodies, docs corrections, layer-boundary canary, CI | ✅ |
 | Review hardening | v0.1.0-RC14 | Redirects not followed, `Retry-After` honoured with jittered backoff, real 403 status, array-aware log redaction, `typesVersions`, Paystack existing-customer validation, rate-limit eviction, contract tests | ✅ |
 | **Adoption readiness** | **v0.1.0-RC15** | **Vendor-contract correctness (Paystack transfer/refund shapes, webhook ids, bank pagination), settlement-currency refunds, `PaymentRequest` `amount` XOR `products`, payout quotes and destination kinds, error classification, retry/http config, mock matching, Apache-2.0 docs. Live sandbox validation suite + 32 assertions** | ✅ |
+| **Public distribution** | **v0.1.0-rc.16** | **Lowercase npm scope, public npm release (`latest` + `next`), ordering-safe prerelease versions, tag-driven release workflow with provenance** | ✅ |
 
 ## In Progress
 
@@ -53,11 +54,11 @@ the handoff artefacts. Two items still need the consumer's own account:
 - [ ] All consumer findings resolved with RC bumps
 - [ ] CHANGELOG complete through final version
 - [ ] `verify-build.sh` + `npm pack --dry-run` clean
-- [ ] v1.0.0 published to GitHub Packages + `git tag v1.0.0`
+- [ ] v1.0.0 published to public npm + `git tag v1.0.0`
 
 ## v2 Preview (no timeline)
 
-- Provider packages split (`@TheEngineersCanvas/payment-paystack`, `-stripe`)
+- Provider packages split (`@theengineerscanvas/payment-paystack`, `-stripe`)
 - IP allowlisting for webhooks
 - Pluggable retry with backoff, circuit breaker
 - Outbox event bus, parallel event handlers

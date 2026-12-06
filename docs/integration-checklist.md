@@ -3,8 +3,10 @@
 Scope: one Next.js (App Router) app, one Bachs merchant account, Naira.
 Paystack is deliberately out of scope for this pass.
 
-Status of every item below is **closed** against the RC16 build: each "Verified"
-column names how it was proven, or says what still needs your account.
+Status of every item below is **closed** against the v0.1.0-rc.16 build: each
+"Verified" column names how it was proven, or says what still needs your
+account. The public npm publish is the final release step; the install row
+records the artifact and the command that confirms it.
 
 ---
 
@@ -37,17 +39,17 @@ will not have. Re-running with your live key is the first task on the project.
 
 | Item | Status | Verified |
 |---|---|---|
-| Install from GitHub Packages with `read:packages` token | ✅ | `.npmrc` instructions in the README; tarball packs 32 files, 536 kB |
-| Pin the version exactly | ✅ | `0.1.0-RC16`; pre-1.0, breaking changes are allowed between RCs |
+| Install from public npm, no registry token | ✅ | `npm view @theengineerscanvas/payment@0.1.0-rc.16 version` and a clean-room install; no `.npmrc` |
+| Pin the version exactly | ✅ | `0.1.0-rc.16`; pre-1.0, breaking changes are allowed between RCs |
 | Node 18+ | ✅ | CI matrix runs 18/20/22; `engines` declares `>=18` |
 | ESM and CJS both resolve | ✅ | `attw` 🟢 on node10/node16-CJS/node16-ESM/bundler, all three entry points |
 | `node:crypto` available | ✅ | The SDK uses it for HMAC and the content-hash event id, so the route must run on the **Node runtime** |
 | Zero runtime dependencies | ✅ | `package.json` has none |
 
-```ini
-# .npmrc
-@TheEngineersCanvas:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```bash
+bun add --exact @theengineerscanvas/payment@0.1.0-rc.16
+# or
+npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.16
 ```
 
 ---
@@ -68,7 +70,7 @@ will not have. Re-running with your live key is the first task on the project.
 A minimal production route:
 
 ```ts
-import { createPaymentClient } from "@TheEngineersCanvas/payment";
+import { createPaymentClient } from "@theengineerscanvas/payment";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -1,4 +1,4 @@
-# Cookbook: using @TheEngineersCanvas/payment
+# Cookbook: using @theengineerscanvas/payment
 
 Everything an agent needs to use this package correctly, organised by task. Every snippet is
 written against the real public API. When a rule matters, it says **why**, because the rules
@@ -34,7 +34,7 @@ Break any of these and the integration is wrong, even if it compiles:
 ## 1. Setup
 
 ```ts
-import { createPaymentClient } from "@TheEngineersCanvas/payment";
+import { createPaymentClient } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {
@@ -407,7 +407,7 @@ reconcile (fetch by reference/id) before retrying.
 ## 10. Testing without network
 
 ```ts
-import { createMockClient } from "@TheEngineersCanvas/payment";
+import { createMockClient } from "@theengineerscanvas/payment";
 
 const { client, http } = createMockClient({ provider: "bachs", webhookSecret: "whsec_test" });
 http.on("POST", "/v1/checkout-sessions", {

@@ -9,7 +9,15 @@
   // narrowing pattern the examples teach only works with strictNullChecks.
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    // Examples import the package by name, as a consumer would. Map the name
+    // to the source barrel so `check-types` works on a clean checkout before
+    // `dist/` exists; packaging resolution is covered by attw/publint and the
+    // dist smoke tests.
+    "paths": {
+      "@theengineerscanvas/payment": ["./src/public-api/index.ts"],
+      "@theengineerscanvas/payment/nestjs": ["./src/adapters/nestjs/index.ts"]
+    }
   },
   "include": ["examples/**/*.ts"],
   "exclude": ["node_modules", "dist"]

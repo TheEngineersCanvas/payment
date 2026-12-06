@@ -118,8 +118,8 @@ function fixFor(message: string): string | undefined {
 
 function prepare(code: string, filePath: string): string {
   const specifier = relative(dirname(filePath), SOURCE_BARREL).split("\\").join("/");
-  const withImport = code.includes("@TheEngineersCanvas/payment")
-    ? code.replace(/"@TheEngineersCanvas\/payment"/g, `"${specifier.startsWith(".") ? specifier : `./${specifier}`}"`)
+  const withImport = code.includes("@theengineerscanvas/payment")
+    ? code.replace(/"@theengineerscanvas\/payment"/g, `"${specifier.startsWith(".") ? specifier : `./${specifier}`}"`)
     : `import { createPaymentClient, Money, PaymentReference, RecurringCadence } from "${specifier}";\n\n${code}`;
 
   return withImport

@@ -1,4 +1,4 @@
-# @TheEngineersCanvas/payment
+# @theengineerscanvas/payment
 
 > Framework-agnostic payment SDK for Node 18+. One API over Paystack and Bachs: payments, refunds, transfers/payouts, products, subscriptions, billing customers, and verified webhooks. Zero runtime dependencies, Result-over-throw, money in minor units.
 
@@ -30,7 +30,7 @@ Read these before writing code against this package:
 ## Quick start
 
 ```ts
-import { createPaymentClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, Money, PaymentReference } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {

@@ -176,7 +176,7 @@ function buildWebhookProviders(
 }
 
 /**
- * NestJS dynamic module integrating `@TheEngineersCanvas/payment` into the DI container.
+ * NestJS dynamic module integrating `@theengineerscanvas/payment` into the DI container.
  *
  * Registers {@link PaymentService} and the raw {@link PaymentClient}
  * behind the {@link TEC_PAYMENT_CLIENT} injection token.  The built-in

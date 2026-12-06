@@ -1,6 +1,6 @@
 # Versioning
 
-`@TheEngineersCanvas/payment` follows [Semantic Versioning 2.0.0](https://semver.org/).
+`@theengineerscanvas/payment` follows [Semantic Versioning 2.0.0](https://semver.org/).
 
 ## Version Format
 
@@ -9,6 +9,19 @@
 - **MAJOR:** Backward-incompatible API changes
 - **MINOR:** New backward-compatible features
 - **PATCH:** Backward-compatible bug fixes
+
+### Pre-1.0 release candidates
+
+Before 1.0.0, releases use the semver prerelease form `0.1.0-rc.N` (for example,
+`0.1.0-rc.16`). The numeric identifier is deliberate: `rc.9` sorts before
+`rc.16`, whereas the historical `RC9`/`RC16` labels compare as text and sort
+backwards.
+
+RC16 is published under `latest` and `next` so a plain install works; `next`
+points at the same version. Later RCs publish under `next` only; `latest` stays
+on RC16 until 1.0.0. A stable release publishes to `latest` and moves `next`
+with it. Consumers must pin the exact version (`--exact` / `--save-exact`)
+because breaking changes are allowed between RCs.
 
 ## What Constitutes a Breaking Change
 
@@ -74,7 +87,7 @@ If your application imports from paths beginning with `../../domain/`, `../../in
 
 Planned for v2 (no timeline):
 
-- Provider packages split to `@TheEngineersCanvas/payment-paystack`, `@TheEngineersCanvas/payment-stripe`
+- Provider packages split to `@theengineerscanvas/payment-paystack`, `@theengineerscanvas/payment-stripe`
 - Pluggable retry with backoff strategies
 - Circuit breaker and rate limiter
 - Subscription/recurring payment support

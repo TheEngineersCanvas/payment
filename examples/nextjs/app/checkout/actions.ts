@@ -2,7 +2,7 @@
 
 "use server";
 
-import { createPaymentClient, Money, PaymentReference } from "@TheEngineersCanvas/payment";
+import { createPaymentClient, Money, PaymentReference } from "@theengineerscanvas/payment";
 
 const client = createPaymentClient({
   providers: {

@@ -1,6 +1,6 @@
 # Architecture
 
-`@TheEngineersCanvas/payment` follows **Hexagonal Architecture** (Ports & Adapters) combined with **Domain-Driven Design** tactical patterns.
+`@theengineerscanvas/payment` follows **Hexagonal Architecture** (Ports & Adapters) combined with **Domain-Driven Design** tactical patterns.
 
 ## Layers
 
@@ -12,7 +12,7 @@
                          │  imports
                          ▼
 ┌────────────────────────────────────────────────────────────┐
-│              @TheEngineersCanvas/payment  (public API)                    │
+│              @theengineerscanvas/payment  (public API)                    │
 │   createPaymentClient(config) → PaymentClient             │
 └────────────────────────┬───────────────────────────────────┘
                          │

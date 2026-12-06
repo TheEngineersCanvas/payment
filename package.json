@@ -1,6 +1,6 @@
 {
-  "name": "@TheEngineersCanvas/payment",
-  "version": "0.1.0-RC16",
+  "name": "@theengineerscanvas/payment",
+  "version": "0.1.0-rc.16",
   "description": "Framework-agnostic payment abstraction SDK By TheEngineersCanvas",
   "license": "Apache-2.0",
   "author": "TheEngineersCanvas",
@@ -22,8 +22,12 @@
     "type": "git",
     "url": "git+https://github.com/TheEngineersCanvas/payment.git"
   },
+  "homepage": "https://github.com/TheEngineersCanvas/payment#readme",
+  "bugs": {
+    "url": "https://github.com/TheEngineersCanvas/payment/issues"
+  },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com/"
+    "access": "public"
   },
   "type": "module",
   "main": "./dist/index.cjs",
