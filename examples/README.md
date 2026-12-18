@@ -60,9 +60,9 @@ Each example is self-contained. Copy the relevant files into your project.
 All examples require:
 
 ```bash
-bun add --exact @theengineerscanvas/payment@0.1.0-rc.16
+bun add --exact @theengineerscanvas/payment@0.1.0-rc.17
 # or
-npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.16
+npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.17
 ```
 
 Set environment variables:

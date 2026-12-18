@@ -212,6 +212,7 @@ describe("parseBachsWebhook — real captured deliveries", () => {
     ["bachs-webhook-collection-succeeded.json", "payment.succeeded"],
     ["bachs-webhook-checkout-completed.json", "checkout.completed"],
     ["bachs-webhook-customer.created.json", "customer.created"],
+    ["bachs-webhook-refund.created.json", "refund.initiated"],
   ];
 
   for (const [file, expectedType] of cases) {
@@ -247,5 +248,128 @@ describe("parseBachsWebhook — real captured deliveries", () => {
     const payload = result.value.payload as { charge_id?: string; settlement_amount?: string };
     expect(payload.charge_id).toBe("ch_e3dbf79d81d54d2bb5f20c25a69f02ab");
     expect(payload.settlement_amount).toBe("None");
+  });
+
+  it("maps the real refund.created delivery without inventing a currency", () => {
+    const body = realPayload("bachs-webhook-refund.created.json");
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.type).toBe("refund.initiated");
+    expect(result.value.originalType).toBe("refund.created");
+    expect(result.value.refund).toEqual({
+      id: "rfnd_bOXOquy5myg6gHAL",
+      paymentId: "ch_6f3827990f9d477884749431815e4ed8",
+      providerId: "bachs",
+      status: { kind: "processing" },
+      reason: "SDK webhook fixture capture",
+      reference: "sdk_refund_capture_1797606097",
+    });
+    expect(result.value.dispute).toBeUndefined();
+  });
+});
+
+/**
+ * Bachs' published examples for the four dispute webhook events. These are
+ * documented samples, not live captures: the sandbox account has no disputes
+ * and the trigger CLI cannot emit dispute events.
+ */
+describe("parseBachsWebhook — documented dispute samples", () => {
+  const cases: ReadonlyArray<readonly [string, string, string]> = [
+    ["bachs-webhook-dispute-created.json", "dispute.created", "needs_response"],
+    ["bachs-webhook-dispute-updated.json", "dispute.updated", "under_review"],
+    ["bachs-webhook-dispute-won.json", "dispute.won", "won"],
+    ["bachs-webhook-dispute-lost.json", "dispute.lost", "lost"],
+  ];
+
+  for (const [file, expectedType, expectedStatus] of cases) {
+    it(`parses ${file} into a typed dispute`, () => {
+      const body = realPayload(file);
+      const result = parse(
+        { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+        body,
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.type).toBe(expectedType);
+      expect(result.value.originalType).toBe(expectedType);
+      expect(result.value.dispute?.status.kind).toBe(expectedStatus);
+      expect(result.value.dispute?.amount.currency).toBe("USD");
+      expect(result.value.refund).toBeUndefined();
+    });
+  }
+
+  it("keeps dispute.alert.created out of scope and leaves it unknown", () => {
+    const body = JSON.stringify({
+      id: "evt_alert",
+      type: "dispute.alert.created",
+      created_at: "2026-04-29T15:42:08.902000+00:00",
+      data: { dispute_alert_id: "dal_6Yq2LmR8tVb3NcXe" },
+    });
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.type).toBe("unknown");
+    expect(result.value.dispute).toBeUndefined();
+  });
+
+  it("still accepts a verified dispute with extra fields and no optional data", () => {
+    const body = JSON.stringify({
+      id: "evt_minimal_dispute",
+      type: "dispute.updated",
+      created_at: "2026-05-02T08:15:41.377000+00:00",
+      data: {
+        dispute_id: "dsp_minimal",
+        amount: "5000.50",
+        currency: "NGN",
+        status: "closed",
+        inquiry: false,
+        future_field: { ignored: true },
+      },
+    });
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.dispute).toEqual({
+      id: "dsp_minimal",
+      providerId: "bachs",
+      amount: { amount: 500050, currency: "NGN" },
+      status: { kind: "closed", resolvedAt: new Date("2026-05-02T08:15:41.377Z") },
+      inquiry: false,
+      createdAt: new Date("2026-05-02T08:15:41.377Z"),
+      updatedAt: new Date("2026-05-02T08:15:41.377Z"),
+    });
+    expect((result.value.payload["future_field"] as Record<string, unknown>)["ignored"]).toBe(true);
+  });
+
+  it("still delivers a verified malformed dispute payload with raw data intact", () => {
+    const body = JSON.stringify({
+      id: "evt_bad_dispute",
+      type: "dispute.updated",
+      created_at: "2026-05-02T08:15:41.377000+00:00",
+      data: { dispute_id: "dsp_bad", currency: "USD", status: "updated", inquiry: false },
+    });
+    const result = parse(
+      { "x-bachs-signature-v2": `t=${NOW_SECONDS},v1=${sign(NOW_SECONDS, body)}` },
+      body,
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.dispute).toBeUndefined();
+    expect(result.value.payload["dispute_id"]).toBe("dsp_bad");
   });
 });

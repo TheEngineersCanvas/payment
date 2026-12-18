@@ -107,13 +107,17 @@ export async function POST(request: Request) {
 
   if (!result.ok) return NextResponse.json({ error: result.error.message }, { status: 401 });
 
-  const event = result.value;                 // type, originalType, payload, raw
+  const event = result.value;                 // type, originalType, payload, refund?, dispute?, raw
   switch (event.type) {
     case "payment.succeeded":
       await fulfilOrder(event.payload);       // payload.charge_id, payload.reference, payload.metadata
       break;
     case "refund.succeeded":
-      await markRefundSettled(event.payload);
+      if (event.refund) await markRefundSettled(event.refund);
+      break;
+    case "dispute.won":
+    case "dispute.lost":
+      if (event.dispute) await resolveDispute(event.dispute);
       break;
   }
 
@@ -142,10 +146,30 @@ Verification details:
 | `checkout.completed` / `checkout.expired` | same name |
 | `refund.created` / `refund.paid` / `refund.failed` | `refund.initiated` / `refund.succeeded` / `refund.failed` |
 | `payout.created` / `payout.paid` / `payout.failed` | `transfer.initiated` / `transfer.succeeded` / `transfer.failed` |
-| `customer.subscription.*`, `invoice.*`, `dispute.*`, `customer.*`, `conversion.*`, `payment_method.saved` | mapped or passed through by name |
+| `dispute.created` / `dispute.updated` / `dispute.won` / `dispute.lost` | same names (typed as `Dispute`) |
+| `customer.subscription.*`, `invoice.*`, `customer.*`, `conversion.*`, `payment_method.saved` | mapped or passed through by name |
 
 Anything unrecognised stays `unknown` with `event.originalType` preserved and the full
-envelope in `event.raw`.
+envelope in `event.raw`. `dispute.alert.created` is an early warning, not a dispute, and stays
+`unknown` for now.
+
+### Typed refund and dispute data
+
+Verified Bachs refund and dispute events add a typed projection next to the verbatim provider
+data: `event.refund` (`RefundWebhook`) and `event.dispute` (`Dispute`). `event.payload` and
+`event.raw` remain unchanged, and no extra provider calls are made.
+
+- **Refunds:** Bachs omits the refund currency and lifetime timestamps from webhook payloads, so
+  `event.refund.amount` is present only when the payload itself carries both amount and currency.
+  The SDK never guesses it from the charge; match by `paymentId` / `id` and use the confirmed
+  `status`. An unrecognised provider status stays non-final in `providerStatus`.
+- **Disputes:** `event.dispute` includes the disputed `Money`, `inquiry`, status, reason and the
+  event's `responseDeadlineAt` snapshot. `won`, `lost`, `closed` and `prevented` are terminal;
+  `closed` and `prevented` arrive through `dispute.updated`. Unknown statuses are non-terminal.
+  The deadline can move earlier without another webhook, so read the dispute again before relying
+  on it.
+- If a payload omits required fields or carries an unrepresentable currency, the event is still
+  accepted and the typed view is absent — `event.payload` / `event.raw` remain available.
 
 ## 5. Refunds
 
@@ -162,7 +186,7 @@ if (refund.ok && refund.value.status.kind === "processing") { /* wait for refund
 ```
 
 - **Asynchronous.** The result starts `processing`; completion arrives as `refund.paid` /
-  `refund.failed`, or by polling `client.refunds.fetch(refundId)`.
+  `refund.failed` (typed on `event.refund`), or by polling `client.refunds.fetch(refundId)`.
 - **One refund per charge.** A partial refund forecloses the rest; a *failed* refund releases
   the charge again. The adapter checks `is_refundable` before creating anything.
 - Refunds return to the customer's original rail.

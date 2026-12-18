@@ -8,9 +8,9 @@ The package moved to public npm under a lowercase scope in RC16:
 
 - Replace every `@TheEngineersCanvas/payment` import with
   `@theengineerscanvas/payment` (including the `/nestjs` subpath).
-- Pin the exact version: `bun add --exact @theengineerscanvas/payment@0.1.0-rc.16`.
+- Pin the exact version: `bun add --exact @theengineerscanvas/payment@0.1.0-rc.17`.
 - Version labels use the semver form `0.1.0-rc.N`; the old `RC16` label is
-  historical. Use `0.1.0-rc.16` in `package.json` and install commands.
+  historical. Use `0.1.0-rc.17` in `package.json` and install commands.
 - Remove any GitHub Packages `.npmrc` token configuration; public npm needs no
   registry authentication.
 

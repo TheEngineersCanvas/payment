@@ -34,18 +34,33 @@ this class of error — only the vendor contract can.
 | `bachs-webhook-collection-succeeded.json` | **Real sandbox delivery** captured 2026-10-19 (body; re-signed in tests with a test secret) |
 | `bachs-webhook-checkout-completed.json` | **Real sandbox delivery** captured 2026-10-19 |
 | `bachs-webhook-customer.created.json` | **Real sandbox delivery** captured 2026-10-19 |
+| `bachs-webhook-refund.created.json` | **Real sandbox event-history capture** 2026-12-18 (`GET /v1/webhooks/events/{event_id}`; re-signed in tests with a test secret) |
+| `bachs-webhook-dispute-created.json` | **Documented sample, not live capture** — https://docs.bachs.io/guides/webhooks/events/dispute-created (2026-12-18) |
+| `bachs-webhook-dispute-updated.json` | **Documented sample, not live capture** — https://docs.bachs.io/guides/webhooks/events/dispute-updated (2026-12-18) |
+| `bachs-webhook-dispute-won.json` | **Documented sample, not live capture** — https://docs.bachs.io/guides/webhooks/events/dispute-won (2026-12-18) |
+| `bachs-webhook-dispute-lost.json` | **Documented sample, not live capture** — https://docs.bachs.io/guides/webhooks/events/dispute-lost (2026-12-18) |
 
 ## Real deliveries
 
-Three Bachs webhook payloads are captured from the live sandbox rather than
-copied from docs. They carry details the documentation omits — uppercase
-`status`, `charge_id` instead of `payment_id`, and `settlement_amount: "None"` —
-and the endpoint secret from that run is **not** committed: the tests re-sign
-each body with a local test secret, which exercises the real bytes without
-storing a credential.
+The collection, checkout, customer and refund payloads are captured from the
+live Bachs sandbox rather than copied from docs. They carry details the
+documentation omits — uppercase `status`, `charge_id` instead of `payment_id`,
+`settlement_amount: "None"`, and refund webhooks without a currency or lifetime
+timestamps. The endpoint secret from those runs is **not** committed: the tests
+re-sign each body with a local test secret, which exercises the real bytes
+without storing a credential.
 
 Refresh them with `bun run sandbox:probe` (reads the event API) or by running
-`sandbox:e2e` against a receiver.
+`sandbox:e2e` against a receiver. The refund capture was read from the sandbox
+event history after creating a refund against an existing paid charge.
+
+## Documented samples without a live source
+
+The dispute payloads are copied from Bachs' published event examples. They are
+**not** live captures: the connected sandbox account has no disputes, and
+`bachs trigger` cannot emit `dispute.*` events. Replacing them with a real card
+dispute delivery is a future confirmation, not a reason to block the typed
+model. Keep the provenance label until a real capture replaces each file.
 
 ## Refreshing
 

@@ -138,7 +138,9 @@ only — `fetch` has no settlement field).
 | Stale replay rejected | ✅ | 300 s tolerance, configurable via `options.webhookToleranceSeconds` |
 | Tampered body rejected | ✅ | Integration test |
 | Dedupe key available | ✅ | `event.id`; falls back to a content hash only for Paystack, which sends none |
-| Payload shape | ✅ | Real payloads: `payload.charge_id` (no `payment_id`), uppercase `payload.status`, `settlement_amount` can be `"None"` |
+| Typed webhook data | ✅ / documented | Verified refunds expose `event.refund`; disputes expose `event.dispute` and map `won/lost/closed/prevented` to terminal states. Unknown statuses stay non-terminal |
+| Payload shape | ✅ | Real payloads: `payload.charge_id` (no `payment_id`), uppercase `payload.status`, `settlement_amount` can be `"None"`; refund webhooks omit currency/timestamps (use typed `event.refund`) |
+| Dispute payloads | ⚠️ documented contract | Typed `Dispute` on `dispute.created/updated/won/lost` is pinned to Bachs' published examples; the sandbox account has no disputes and cannot trigger them |
 | Order independence | ✅ | `checkout.completed` and `collection.succeeded` both arrive; key fulfilment on `charge_id` |
 | Endpoint disable risk | ✅ | Bachs disables an endpoint after 72 h of consecutive failures — alert on non-2xx |
 

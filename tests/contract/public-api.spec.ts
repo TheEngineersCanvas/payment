@@ -35,6 +35,7 @@ import {
   isFinalStatus,
   isTransitionAllowed,
   isFinalRefundStatus,
+  isFinalDisputeStatus,
   RefundReason,
   type Metadata,
   type Result,
@@ -67,8 +68,12 @@ import {
   type PaymentAttempt,
   type Customer,
   type Refund,
+  type RefundWebhook,
   type RefundStatus,
   type RefundStatusKind,
+  type Dispute,
+  type DisputeStatus,
+  type DisputeStatusKind,
   type WebhookEvent,
   type PaymentEvent,
   type PaymentEventType,
@@ -174,6 +179,7 @@ describe("public-api barrel exports", () => {
     expect(typeof isFinalStatus).toBe("function");
     expect(typeof isTransitionAllowed).toBe("function");
     expect(typeof isFinalRefundStatus).toBe("function");
+    expect(typeof isFinalDisputeStatus).toBe("function");
     expect(typeof isFinalTransferStatus).toBe("function");
     expect(typeof RefundReason).toBe("function");
     expect(typeof UnsupportedProviderError).toBe("function");
@@ -220,8 +226,12 @@ describe("public-api barrel exports", () => {
       PaymentAttempt: null as PaymentAttempt | null,
       Customer: null as Customer | null,
       Refund: null as Refund | null,
+      RefundWebhook: null as RefundWebhook | null,
       RefundStatus: null as RefundStatus | null,
       RefundStatusKind: null as RefundStatusKind | null,
+      Dispute: null as Dispute | null,
+      DisputeStatus: null as DisputeStatus | null,
+      DisputeStatusKind: null as DisputeStatusKind | null,
       WebhookEvent: null as WebhookEvent | null,
       PaymentEvent: null as PaymentEvent | null,
       PaymentEventType: null as PaymentEventType | null,

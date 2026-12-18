@@ -1,6 +1,6 @@
 {
   "name": "@theengineerscanvas/payment",
-  "version": "0.1.0-rc.16",
+  "version": "0.1.0-rc.17",
   "description": "Provider-agnostic payment SDK: payments, refunds, payouts, products, subscriptions, billing customers, verified webhooks. Paystack and Bachs adapters included.",
   "types": "./dist/index.d.ts",
   "invariants": [
@@ -307,6 +307,8 @@
       "customer.updated",
       "dispute.created",
       "dispute.updated",
+      "dispute.won",
+      "dispute.lost",
       "conversion.completed",
       "conversion.failed",
       "payment_method.saved",
@@ -397,6 +399,14 @@
       {
         "providerEvent": "dispute.updated",
         "normalized": "dispute.updated"
+      },
+      {
+        "providerEvent": "dispute.won",
+        "normalized": "dispute.won"
+      },
+      {
+        "providerEvent": "dispute.lost",
+        "normalized": "dispute.lost"
       },
       {
         "providerEvent": "conversion.completed",

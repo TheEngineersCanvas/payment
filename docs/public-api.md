@@ -352,6 +352,8 @@ const result = await client.webhooks.receive({
 ```
 
 The `rawBody` must be the exact bytes the provider POSTed. See `docs/security.md` for the raw body contract.
+Verified Bachs refund and dispute events include typed `refund` / `dispute` projections alongside
+the unchanged `payload` and `raw` objects; mapping is local and never makes a provider request.
 
 ## EventSubscription
 
@@ -515,6 +517,70 @@ type RefundStatus =
   | { kind: "failed"; reason: string; failedAt: Date };
 ```
 
+### RefundWebhook
+
+The verified refund view on `WebhookEvent.refund`. It is narrower than `Refund` because
+provider webhook payloads can omit the refund currency and lifetime timestamps. `amount` is
+present only when the payload itself carries both an amount and its currency.
+
+```ts
+interface RefundWebhook {
+  readonly id: string;
+  readonly paymentId: string;
+  readonly providerId: Provider;
+  readonly status: RefundStatus;
+  /** The provider's raw status when `RefundStatus` cannot express it. */
+  readonly providerStatus?: string;
+  readonly reason: string;
+  readonly reference?: string;
+  readonly amount?: Money;
+  readonly completedAt?: Date;
+}
+```
+
+### Dispute
+
+The verified dispute view on `WebhookEvent.dispute` for `dispute.created`, `dispute.updated`,
+`dispute.won` and `dispute.lost`.
+
+```ts
+interface Dispute {
+  readonly id: string;
+  readonly paymentId?: string;
+  readonly providerId: Provider;
+  readonly amount: Money;
+  readonly status: DisputeStatus;
+  /** The provider's reason code for the dispute, when supplied. */
+  readonly reason?: string;
+  /** True while the bank is inquiring rather than filing a chargeback. */
+  readonly inquiry: boolean;
+  /**
+   * Deadline snapshot from this event only. It can move earlier without a
+   * provider webhook; read the dispute again before relying on it.
+   */
+  readonly responseDeadlineAt?: Date;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+```
+
+### DisputeStatus
+
+```ts
+type DisputeStatus =
+  | { kind: "needs_response" }
+  | { kind: "under_review" }
+  | { kind: "won"; resolvedAt: Date }
+  | { kind: "lost"; resolvedAt: Date }
+  | { kind: "closed"; resolvedAt: Date }
+  | { kind: "prevented"; resolvedAt: Date }
+  /** A status the SDK does not recognise; never treated as terminal. */
+  | { kind: "unknown"; providerStatus: string };
+```
+
+`isFinalDisputeStatus(status)` returns true for `won`, `lost`, `closed` and `prevented`, and
+false for every other status.
+
 ### WebhookEvent
 
 ```ts
@@ -525,7 +591,12 @@ interface WebhookEvent {
   readonly originalType: string;
   readonly createdAt: Date;
   readonly receivedAt: Date;
+  /** The provider's verbatim `data` object, unchanged. */
   readonly payload: Readonly<Record<string, unknown>>;
+  /** The verified refund view, when the payload contains enough to map safely. */
+  readonly refund?: RefundWebhook;
+  /** The verified dispute view, when the payload contains enough to map safely. */
+  readonly dispute?: Dispute;
   readonly raw: Readonly<Record<string, unknown>>;
 }
 ```

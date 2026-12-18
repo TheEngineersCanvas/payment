@@ -5,12 +5,14 @@ import {
   mapBachsChannel,
   mapBachsCheckoutSession,
   mapBachsDestinationResponse,
+  mapBachsDisputeWebhook,
   mapBachsPaymentListItem,
   mapBachsPaymentListResponse,
   mapBachsPaymentResponse,
   mapBachsPayoutListResponse,
   mapBachsPayoutResponse,
   mapBachsRefundResponse,
+  mapBachsRefundWebhook,
   mapBachsWebhookEvent,
   normalizeBachsWebhookType,
 } from "./bachs-mapper.js";
@@ -266,6 +268,205 @@ describe("mapBachsRefundResponse", () => {
   });
 });
 
+describe("mapBachsRefundWebhook", () => {
+  const created = new Date("2026-04-27T12:00:00.000Z");
+  const data: Readonly<Record<string, unknown>> = {
+    refund_id: "rfnd_4bK9c2Ea7d1Q5xZp",
+    charge_id: "ch_1a2b3c4d5e6f",
+    reference: "refund_9876",
+    status: "processing",
+    requested_amount: "100.00",
+    refunded_amount: null,
+    refund_fee_amount: "0",
+    fee_bearer: "customer",
+    reason: "Customer request",
+  };
+
+  it("maps the real Bachs shape without inventing a currency", () => {
+    const result = mapBachsRefundWebhook(data, "refund.created", created);
+
+    expect(result).toEqual({
+      id: "rfnd_4bK9c2Ea7d1Q5xZp",
+      paymentId: "ch_1a2b3c4d5e6f",
+      providerId: "bachs",
+      status: { kind: "processing" },
+      reason: "Customer request",
+      reference: "refund_9876",
+    });
+  });
+
+  it("exposes Money only when the payload carries an explicit currency", () => {
+    const result = mapBachsRefundWebhook(
+      { ...data, requested_amount: "10.00", currency: "USD" },
+      "refund.created",
+      created,
+    );
+    expect(result?.amount).toEqual({ amount: 1000, currency: "USD" });
+  });
+
+  it("maps paid and failed outcomes from the payload status", () => {
+    const completed = new Date("2026-04-28T10:00:00.000Z");
+    const paid = mapBachsRefundWebhook(
+      { ...data, status: "success", completed_at: completed.toISOString() },
+      "refund.paid",
+      created,
+    );
+    expect(paid?.status).toEqual({ kind: "succeeded", settledAt: completed });
+    expect(paid?.completedAt).toEqual(completed);
+
+    const failed = mapBachsRefundWebhook({ ...data, status: "failed" }, "refund.failed", created);
+    expect(failed?.status).toEqual({
+      kind: "failed",
+      reason: "refund_failed",
+      failedAt: created,
+    });
+  });
+
+  it("uses the event timestamp when a terminal payload has no completed_at", () => {
+    expect(
+      mapBachsRefundWebhook({ ...data, status: "success" }, "refund.paid", created)?.status,
+    ).toEqual({ kind: "succeeded", settledAt: created });
+  });
+
+  it("falls back to the event type when status is absent, but preserves unknown statuses", () => {
+    const { status: _status, ...withoutStatus } = data;
+    expect(mapBachsRefundWebhook(withoutStatus, "refund.paid", created)?.status).toEqual({
+      kind: "succeeded",
+      settledAt: created,
+    });
+
+    const unknown = mapBachsRefundWebhook(
+      { ...data, status: "pending_review" },
+      "refund.created",
+      created,
+    );
+    expect(unknown?.status).toEqual({ kind: "processing" });
+    expect(unknown?.providerStatus).toBe("pending_review");
+  });
+
+  it("drops an unrepresentable amount but keeps the verified refund", () => {
+    const result = mapBachsRefundWebhook(
+      { ...data, requested_amount: "10.00", currency: "USDT_TRC20" },
+      "refund.created",
+      created,
+    );
+    expect(result?.id).toBe("rfnd_4bK9c2Ea7d1Q5xZp");
+    expect(result?.amount).toBeUndefined();
+  });
+
+  it("omits the typed view when identity fields are missing", () => {
+    expect(mapBachsRefundWebhook({ ...data, refund_id: undefined }, "refund.created", created)).toBeUndefined();
+    expect(mapBachsRefundWebhook({ ...data, charge_id: null }, "refund.created", created)).toBeUndefined();
+  });
+});
+
+describe("mapBachsDisputeWebhook", () => {
+  const createdAt = new Date("2026-04-27T12:00:00.000Z");
+  const eventCreatedAt = new Date("2026-04-27T12:00:01.204Z");
+  const updatedAt = new Date("2026-05-02T08:15:40.000Z");
+  const data: Readonly<Record<string, unknown>> = {
+    dispute_id: "dsp_3Hq8XvN2kLp7RtYc",
+    charge_id: "ch_9f4c1d2e7b6a4f8e9c0d1a2b3c4d5e6f",
+    amount: "120.00",
+    currency: "USD",
+    status: "needs_response",
+    reason: "fraudulent",
+    reason_description: "Other Fraud-Card Absent Environment (Visa 10.4)",
+    inquiry: false,
+    network_reason_code: "10.4",
+    is_response_editable: true,
+    response_deadline_at: "2026-05-08T23:59:59+00:00",
+    created_at: createdAt.toISOString(),
+    updated_at: updatedAt.toISOString(),
+    charge_amount: "120.00",
+    charge_currency: "USD",
+  };
+
+  it("maps a dispute with Money, inquiry state and deadline snapshot", () => {
+    expect(mapBachsDisputeWebhook(data, "dispute.created", eventCreatedAt)).toEqual({
+      id: "dsp_3Hq8XvN2kLp7RtYc",
+      paymentId: "ch_9f4c1d2e7b6a4f8e9c0d1a2b3c4d5e6f",
+      providerId: "bachs",
+      amount: { amount: 12000, currency: "USD" },
+      status: { kind: "needs_response" },
+      reason: "fraudulent",
+      inquiry: false,
+      responseDeadlineAt: new Date("2026-05-08T23:59:59+00:00"),
+      createdAt,
+      updatedAt,
+    });
+  });
+
+  it("uses the payload currency rather than assuming USD", () => {
+    const result = mapBachsDisputeWebhook(
+      { ...data, amount: "5000.50", currency: "NGN" },
+      "dispute.created",
+      eventCreatedAt,
+    );
+    expect(result?.amount).toEqual({ amount: 500050, currency: "NGN" });
+  });
+
+  it("maps won and lost outcomes with a resolution timestamp", () => {
+    expect(
+      mapBachsDisputeWebhook({ ...data, status: "won" }, "dispute.won", eventCreatedAt)?.status,
+    ).toEqual({ kind: "won", resolvedAt: updatedAt });
+    expect(
+      mapBachsDisputeWebhook({ ...data, status: "lost" }, "dispute.lost", eventCreatedAt)?.status,
+    ).toEqual({ kind: "lost", resolvedAt: updatedAt });
+  });
+
+  it("maps closed and prevented updates", () => {
+    expect(
+      mapBachsDisputeWebhook({ ...data, status: "closed" }, "dispute.updated", eventCreatedAt)?.status,
+    ).toEqual({ kind: "closed", resolvedAt: updatedAt });
+    expect(
+      mapBachsDisputeWebhook({ ...data, status: "prevented" }, "dispute.updated", eventCreatedAt)?.status,
+    ).toEqual({ kind: "prevented", resolvedAt: updatedAt });
+  });
+
+  it("keeps unknown statuses non-terminal with the raw provider status", () => {
+    const result = mapBachsDisputeWebhook(
+      { ...data, status: "awaiting_bank" },
+      "dispute.updated",
+      eventCreatedAt,
+    );
+    expect(result?.status).toEqual({ kind: "unknown", providerStatus: "awaiting_bank" });
+  });
+
+  it("preserves inquiry disputes and tolerates missing optional fields", () => {
+    const {
+      reason: _reason,
+      response_deadline_at: _deadline,
+      charge_id: _chargeId,
+      created_at: _createdAt,
+      updated_at: _updatedAt,
+      ...minimal
+    } = data;
+    const result = mapBachsDisputeWebhook(
+      { ...minimal, inquiry: true, future_field: { anything: true } },
+      "dispute.updated",
+      eventCreatedAt,
+    );
+
+    expect(result).toEqual({
+      id: "dsp_3Hq8XvN2kLp7RtYc",
+      providerId: "bachs",
+      amount: { amount: 12000, currency: "USD" },
+      status: { kind: "needs_response" },
+      inquiry: true,
+      createdAt: eventCreatedAt,
+      updatedAt: eventCreatedAt,
+    });
+  });
+
+  it("omits the typed view when a core field is missing or unrepresentable", () => {
+    expect(mapBachsDisputeWebhook({ ...data, inquiry: undefined }, "dispute.created", eventCreatedAt)).toBeUndefined();
+    expect(mapBachsDisputeWebhook({ ...data, amount: "none" }, "dispute.created", eventCreatedAt)).toBeUndefined();
+    expect(mapBachsDisputeWebhook({ ...data, currency: "USDT_TRC20" }, "dispute.created", eventCreatedAt)).toBeUndefined();
+    expect(mapBachsDisputeWebhook({ ...data, dispute_id: "" }, "dispute.created", eventCreatedAt)).toBeUndefined();
+  });
+});
+
 describe("mapBachsPayoutResponse", () => {
   const payout = {
     id: "pay_4Xr9dLc0mNv7Kq2B",
@@ -374,6 +575,10 @@ describe("normalizeBachsWebhookType", () => {
       ["customer.created", "customer.created"],
       ["customer.updated", "customer.updated"],
       ["dispute.created", "dispute.created"],
+      ["dispute.updated", "dispute.updated"],
+      ["dispute.won", "dispute.won"],
+      ["dispute.lost", "dispute.lost"],
+      ["dispute.alert.created", "unknown"],
       ["conversion.completed", "conversion.completed"],
       ["payment_method.saved", "payment_method.saved"],
       ["account.updated", "unknown"],

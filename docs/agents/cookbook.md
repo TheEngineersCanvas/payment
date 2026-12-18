@@ -202,10 +202,19 @@ export async function POST(request: Request) {
 | `customer.subscription.created/updated/deleted` | `subscription.created/updated/canceled` | — |
 | `invoice.created/paid/payment_failed` | `invoice.created` / `invoice.paid` / `invoice.payment_failed` | — |
 | `checkout.completed` / `checkout.expired` | same names | — |
-| `customer.*`, `dispute.*`, `conversion.*`, `payment_method.saved` | pass-through names | — |
+| `dispute.created` / `dispute.updated` / `dispute.won` / `dispute.lost` | same names | — |
+| `customer.*`, `conversion.*`, `payment_method.saved` | pass-through names | — |
 
 `event.payload` is the provider's `data` object (e.g. `charge_id`, `reference`, `metadata`).
 Anything unmapped becomes `type: "unknown"` with `originalType` preserved — never silently dropped.
+
+Verified Bachs refund events also expose `event.refund` (`RefundWebhook`), and verified dispute
+events expose `event.dispute` (`Dispute`). The typed view is a projection of the payload:
+refund webhooks omit currency and lifetime timestamps, so `event.refund.amount` is present only
+when the payload itself carries both amount and currency. Dispute statuses `won`, `lost`,
+`closed` and `prevented` are terminal, unknown statuses are not, and `responseDeadlineAt` is a
+snapshot that can move without another webhook. If required fields are missing, the raw
+`payload` / `raw` remain available and the typed view is simply absent.
 
 ### 3.3 React in-process
 

@@ -95,9 +95,14 @@ export { isSubscriptionProvider } from "../application/ports/subscription-provid
 export type { ProviderInstance } from "../application/ports/provider-factory.js";
 
 export type { Refund } from "../domain/refund/refund.js";
+export type { RefundWebhook } from "../domain/refund/refund-webhook.js";
 export type { RefundStatus, RefundStatusKind } from "../domain/refund/refund-status.js";
 export { isFinalRefundStatus } from "../domain/refund/refund-status.js";
 export { RefundReason } from "../domain/refund/refund-reason.js";
+
+export type { Dispute } from "../domain/dispute/dispute.js";
+export type { DisputeStatus, DisputeStatusKind } from "../domain/dispute/dispute-status.js";
+export { isFinalDisputeStatus } from "../domain/dispute/dispute-status.js";
 
 export type { WebhookEvent } from "../domain/webhook/webhook-event.js";
 

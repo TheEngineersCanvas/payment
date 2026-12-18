@@ -193,3 +193,15 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 **Resolution:** `tsconfig.examples.json` maps `@theengineerscanvas/payment` to `src/public-api/index.ts` and `/nestjs` to `src/adapters/nestjs/index.ts`. The CI `package` job now runs `bun run build` before `attw` and `publint`. Package resolution is still validated separately by those audits and the dist smoke tests.
 
 **Prevention:** Before claiming a release is green, run the same gate from a clean checkout or temporarily remove `dist/`. Treat build output as absent unless the command explicitly builds it. Source-level API checks and packaged-artifact checks need separate fixtures.
+
+---
+
+## LL-016: A webhook event is not the REST resource
+
+**Problem:** The request was to normalise refund webhooks into the existing `Refund` domain type, which requires `amount: Money` and lifetime timestamps. A live sandbox `refund.created` capture (and the published example) omitted both currency and lifetime timestamps. Filling the entity would have required guessing the currency or making a hidden provider lookup during webhook parsing. Dispute webhooks had the opposite problem: the payload had everything needed, but no live capture existed because the sandbox has no disputes and its trigger CLI cannot emit `dispute.*`.
+
+**Root Cause:** The SDK assumed a webhook event carried the same shape as the resource returned by the REST endpoint. Events are sparse notifications, and provider docs samples are not proof that a live payload has the same fields.
+
+**Resolution:** Refund webhooks expose a narrower `RefundWebhook` projection with optional `amount` only when the payload itself carries currency, while dispute webhooks use the full `Dispute` model against clearly labelled documented fixtures. Both preserve raw data, fail safe by omitting typed data on incomplete/invalid payloads, and make no extra provider calls.
+
+**Prevention:** Capture the real payload before choosing the target domain type. If a provider's mandatory domain fields are absent, model the event's proven subset rather than fabricating values or enriching silently. Keep fixture provenance explicit about documented versus live sources.

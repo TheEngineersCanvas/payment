@@ -1,5 +1,7 @@
 import { Money } from "../../../domain/money/money.js";
 import { Currency } from "../../../domain/money/currency.js";
+import type { Dispute } from "../../../domain/dispute/dispute.js";
+import type { DisputeStatus } from "../../../domain/dispute/dispute-status.js";
 import type { Payment } from "../../../domain/payment/payment.js";
 import type { PaymentChannel } from "../../../domain/payment/payment-channel.js";
 import type { PaymentRequest } from "../../../domain/payment/payment-request.js";
@@ -7,6 +9,8 @@ import type { PaymentStatus } from "../../../domain/payment/payment-status.js";
 import type { Customer } from "../../../domain/customer/customer.js";
 import { PaymentReference } from "../../../domain/reference/payment-reference.js";
 import { Provider } from "../../../domain/provider/provider.js";
+import type { RefundStatus } from "../../../domain/refund/refund-status.js";
+import type { RefundWebhook } from "../../../domain/refund/refund-webhook.js";
 import type { Transfer } from "../../../domain/transfer/transfer.js";
 import type { TransferStatus } from "../../../domain/transfer/transfer-status.js";
 import type { TransferRecipient } from "../../../domain/transfer/transfer-recipient.js";
@@ -555,6 +559,10 @@ export function normalizeBachsWebhookType(eventType: string): string {
       return "dispute.created";
     case "dispute.updated":
       return "dispute.updated";
+    case "dispute.won":
+      return "dispute.won";
+    case "dispute.lost":
+      return "dispute.lost";
     case "conversion.completed":
       return "conversion.completed";
     case "conversion.failed":
@@ -566,15 +574,202 @@ export function normalizeBachsWebhookType(eventType: string): string {
   }
 }
 
+function webhookString(
+  data: Readonly<Record<string, unknown>>,
+  key: string,
+): string | undefined {
+  const value = data[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function mapWebhookMoney(
+  value: string | undefined,
+  currency: string | undefined,
+): Money | undefined {
+  if (!value || !currency) return undefined;
+  try {
+    return fromBachsAmount(value, Currency(currency));
+  } catch {
+    return undefined;
+  }
+}
+
+function mapBachsWebhookRefundStatus(
+  rawStatus: string | undefined,
+  eventType: string,
+  terminalAt: Date,
+): { readonly status: RefundStatus; readonly providerStatus?: string } {
+  const status = rawStatus?.toLowerCase();
+  switch (status) {
+    case "success":
+      return { status: { kind: "succeeded", settledAt: terminalAt } };
+    case "failed":
+      return {
+        status: { kind: "failed", reason: "refund_failed", failedAt: terminalAt },
+      };
+    case "processing":
+      return { status: { kind: "processing" } };
+    case undefined:
+      if (eventType === "refund.paid") {
+        return { status: { kind: "succeeded", settledAt: terminalAt } };
+      }
+      if (eventType === "refund.failed") {
+        return {
+          status: { kind: "failed", reason: "refund_failed", failedAt: terminalAt },
+        };
+      }
+      return { status: { kind: "processing" } };
+    default:
+      return { status: { kind: "processing" }, providerStatus: rawStatus };
+  }
+}
+
+/**
+ * Maps a refund webhook's `data` without guessing the currency. Bachs omits
+ * currency and lifetime timestamps from refund webhooks, so `amount` appears
+ * only when an explicit currency is present in the payload.
+ */
+export function mapBachsRefundWebhook(
+  data: Readonly<Record<string, unknown>>,
+  eventType: string,
+  eventCreatedAt: Date,
+): RefundWebhook | undefined {
+  const id = webhookString(data, "refund_id");
+  const paymentId = webhookString(data, "charge_id");
+  if (!id || !paymentId) return undefined;
+
+  const explicitCompletedAt = toBachsDate(webhookString(data, "completed_at"));
+  const terminalAt = explicitCompletedAt ?? eventCreatedAt;
+  const { status, providerStatus } = mapBachsWebhookRefundStatus(
+    webhookString(data, "status"),
+    eventType,
+    terminalAt,
+  );
+  const terminal = status.kind === "succeeded" || status.kind === "failed";
+  const completedAt = terminal ? terminalAt : explicitCompletedAt;
+  const reference = webhookString(data, "reference");
+  const amount = mapWebhookMoney(
+    webhookString(data, "requested_amount"),
+    webhookString(data, "currency"),
+  );
+
+  return {
+    id,
+    paymentId,
+    providerId: BACHS,
+    status,
+    ...(providerStatus ? { providerStatus } : {}),
+    reason: webhookString(data, "reason") ?? "",
+    ...(reference ? { reference } : {}),
+    ...(amount ? { amount } : {}),
+    ...(completedAt ? { completedAt } : {}),
+  };
+}
+
+function mapBachsWebhookDisputeStatus(
+  rawStatus: string | undefined,
+  eventType: string,
+  resolvedAt: Date,
+): DisputeStatus {
+  const status =
+    rawStatus?.toLowerCase() ??
+    (eventType === "dispute.won" ? "won" : eventType === "dispute.lost" ? "lost" : undefined);
+
+  switch (status) {
+    case "needs_response":
+      return { kind: "needs_response" };
+    case "under_review":
+      return { kind: "under_review" };
+    case "won":
+      return { kind: "won", resolvedAt };
+    case "lost":
+      return { kind: "lost", resolvedAt };
+    case "closed":
+      return { kind: "closed", resolvedAt };
+    case "prevented":
+      return { kind: "prevented", resolvedAt };
+    default:
+      return { kind: "unknown", providerStatus: rawStatus ?? "unknown" };
+  }
+}
+
+/** Maps a dispute webhook's `data`; invalid core fields omit the typed view. */
+export function mapBachsDisputeWebhook(
+  data: Readonly<Record<string, unknown>>,
+  eventType: string,
+  eventCreatedAt: Date,
+): Dispute | undefined {
+  const id = webhookString(data, "dispute_id");
+  const amountValue = webhookString(data, "amount");
+  const currency = webhookString(data, "currency");
+  const inquiry = data["inquiry"];
+  if (!id || !amountValue || !currency || typeof inquiry !== "boolean") return undefined;
+
+  const amount = mapWebhookMoney(amountValue, currency);
+  if (!amount) return undefined;
+
+  const createdAt = toBachsDate(webhookString(data, "created_at")) ?? eventCreatedAt;
+  const updatedAt = toBachsDate(webhookString(data, "updated_at")) ?? eventCreatedAt;
+  const status = mapBachsWebhookDisputeStatus(
+    webhookString(data, "status"),
+    eventType,
+    updatedAt,
+  );
+  const paymentId = webhookString(data, "charge_id");
+  const reason = webhookString(data, "reason");
+  const responseDeadlineAt = toBachsDate(webhookString(data, "response_deadline_at"));
+
+  return {
+    id,
+    ...(paymentId ? { paymentId } : {}),
+    providerId: BACHS,
+    amount,
+    status,
+    ...(reason ? { reason } : {}),
+    inquiry,
+    ...(responseDeadlineAt ? { responseDeadlineAt } : {}),
+    createdAt,
+    updatedAt,
+  };
+}
+
+function isBachsRefundEvent(eventType: string): boolean {
+  return (
+    eventType === "refund.created" ||
+    eventType === "refund.paid" ||
+    eventType === "refund.failed"
+  );
+}
+
+function isBachsDisputeEvent(eventType: string): boolean {
+  return (
+    eventType === "dispute.created" ||
+    eventType === "dispute.updated" ||
+    eventType === "dispute.won" ||
+    eventType === "dispute.lost"
+  );
+}
+
 export function mapBachsWebhookEvent(envelope: BachsWebhookEnvelope, receivedAt: Date): WebhookEvent {
+  const payload = envelope.data ?? {};
+  const createdAt = toBachsDate(envelope.created_at) ?? receivedAt;
+  const refund = isBachsRefundEvent(envelope.type)
+    ? mapBachsRefundWebhook(payload, envelope.type, createdAt)
+    : undefined;
+  const dispute = isBachsDisputeEvent(envelope.type)
+    ? mapBachsDisputeWebhook(payload, envelope.type, createdAt)
+    : undefined;
+
   return {
     id: envelope.id,
     provider: BACHS,
     type: normalizeBachsWebhookType(envelope.type),
     originalType: envelope.type,
-    createdAt: toBachsDate(envelope.created_at) ?? receivedAt,
+    createdAt,
     receivedAt,
-    payload: envelope.data ?? {},
+    payload,
+    ...(refund ? { refund } : {}),
+    ...(dispute ? { dispute } : {}),
     raw: envelope as unknown as Readonly<Record<string, unknown>>,
   };
 }

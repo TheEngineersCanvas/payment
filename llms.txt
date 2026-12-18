@@ -9,7 +9,7 @@ Read these before writing code against this package:
 - Money is **minor units** in the SDK (`Money({ amount: 2900, currency: "USD" })` is $29.00). Bachs wants major-unit decimal strings; the adapter converts. Never do currency maths with floats.
 - A `Payment` from a **catalog checkout has no `amount`** until the provider prices it (verify/fetch/webhook). Partial refunds are sized in the charge settlement currency (Bachs), not the charge currency.
 - Expected failures return `Result<T, E>` — check `result.ok`. Only programmer errors throw (`ValidationError`, `ConfigurationError`).
-- Webhooks are the fulfilment source of truth, not redirects. Verify the **raw body** before parsing.
+- Webhooks are the fulfilment source of truth, not redirects. Verify the **raw body** before parsing. Verified Bachs refund/dispute events expose typed `refund` / `dispute` views alongside raw data; verified `dispute.won` / `dispute.lost` map to terminal statuses, while unknown statuses stay non-terminal.
 - Payment references are **app-owned**; the SDK never generates them. `idempotencyKey` is provider-dependent: Bachs documents an `Idempotency-Key` header (and deduplicates refunds by key), Paystack documents none, so a retried Paystack write can repeat — reconcile before retrying (`providers.capabilities(id).supportsIdempotencyKey`).
 - Never log secrets or portal URLs. The logger redacts common secret fields automatically.
 - Capability-specific calls return `UnsupportedProviderError` (code `UNSUPPORTED`); they do not throw.

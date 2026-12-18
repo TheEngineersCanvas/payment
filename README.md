@@ -9,16 +9,16 @@ Provider-agnostic TypeScript SDK for payment processing. One API, any provider.
 The package is public on npm, so no registry token or `.npmrc` is required.
 
 ```bash
-bun add --exact @theengineerscanvas/payment@0.1.0-rc.16
+bun add --exact @theengineerscanvas/payment@0.1.0-rc.17
 ```
 or
 ```bash
-npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.16
+npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.17
 ```
 
-> **Pre-1.0.** Release candidates use the semver form `0.1.0-rc.N`. RC16 is the
-> current `latest`; later RCs are published under the `next` dist-tag until
-> 1.0.0. Pin the exact version — breaking changes are allowed between RCs. Only
+> **Pre-1.0.** Release candidates use the semver form `0.1.0-rc.N`. RC17 is
+> published under the `next` dist-tag; `latest` stays on RC16 until 1.0.0. Pin
+> the exact version — breaking changes are allowed between RCs. Only
 > the exports of `src/public-api/index.ts` are protected by the versioning
 > policy, and the provider adapters are validated against recorded contracts
 > plus the Paystack test mode; see [docs/versioning.md](docs/versioning.md).

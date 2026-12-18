@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-rc.17] — 2026-12-18
+
+Typed Bachs refund and dispute webhook data, including terminal dispute outcomes.
+
+### Added
+
+- **Verified Bachs refund webhooks expose `event.refund`.** `RefundWebhook` normalises refund id, charge id, status, reason, reference and completion state from the provider payload. Bachs omits currency and lifetime timestamps from refund webhooks, so `amount` is present only when the payload itself carries both an amount and currency; it is never guessed from the charge or hard-coded to USD.
+- **Verified Bachs dispute webhooks expose `event.dispute`.** The minimal `Dispute` domain model carries id, optional charge id, `Money` amount in the payload currency, status, reason, `inquiry`, timestamps and the event's `responseDeadlineAt` snapshot. Unknown statuses remain explicitly non-terminal.
+- **`DisputeStatus` and `isFinalDisputeStatus()`.** `won`, `lost`, `closed` and `prevented` are terminal; `needs_response`, `under_review` and `unknown` are not.
+- **`dispute.won` and `dispute.lost` are now normalised.** Previously they fell through to `unknown`; `closed` and `prevented` arrive through `dispute.updated`. `dispute.alert.created` remains out of scope and stays `unknown`.
+- **Live refund and documented dispute fixtures.** The refund payload was captured from the Bachs sandbox event history on 2026-12-18. Dispute fixtures are labelled documented samples from Bachs' published event examples because the sandbox has no disputes and `trigger` cannot emit them.
+
+### Changed
+
+- `WebhookEvent` gains optional `refund` and `dispute` fields. `payload` and `raw` remain verbatim provider data, and mapping stays local with no extra provider requests.
+- A signature-verified webhook with missing required fields or an unrepresentable currency is still accepted; only the typed projection is omitted.
+- Payment fee-bearer and settlement lookup changes were deliberately deferred; no hidden provider calls were added to `verify()` or `fetch()`.
+
 ## [0.1.0-rc.16] — 2026-12-06
 
 Live Bachs sandbox validation, plus the defects it found.
