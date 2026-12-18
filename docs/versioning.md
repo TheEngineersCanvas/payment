@@ -17,11 +17,11 @@ Before 1.0.0, releases use the semver prerelease form `0.1.0-rc.N` (for example,
 `rc.16`, whereas the historical `RC9`/`RC16` labels compare as text and sort
 backwards.
 
-RC16 is published under `latest` and `next` so a plain install works; `next`
-points at the same version. Later RCs publish under `next` only; `latest` stays
-on RC16 until 1.0.0. A stable release publishes to `latest` and moves `next`
-with it. Consumers must pin the exact version (`--exact` / `--save-exact`)
-because breaking changes are allowed between RCs.
+RC16 was the first public release; RC17 is also published, and `latest`
+currently points at RC17. Dist-tags are convenience pointers that can move, so
+consumers must pin the exact version (`--exact` / `--save-exact`) because
+breaking changes are allowed between RCs. A stable 1.0.0 release moves `latest`
+and `next` to the stable version.
 
 ## What Constitutes a Breaking Change
 

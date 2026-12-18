@@ -117,6 +117,16 @@ Manual verification against the sandbox event history:
 4. A real dispute delivery cannot be produced on the current sandbox account; replace the
    documented fixtures only when a real card dispute is available.
 
+## Release Verification
+
+- Published on npm as `@theengineerscanvas/payment@0.1.0-rc.17`.
+- Clean-room install reports `VERSION = "0.1.0-rc.17"` in CJS and ESM; both entry points expose
+  `isFinalDisputeStatus`, and the published declarations include `RefundWebhook`.
+- `attw` is green for node10 / node16-CJS / node16-ESM / bundler across `.`, `./nestjs` and
+  `./package.json`; `publint` reports only the existing `sideEffects` suggestion.
+- npm `latest` points at RC17. `next` still points at RC16; moving a dist-tag requires an npm OTP,
+  so advancing it is a one-command follow-up.
+
 ## Risks
 
 - Bachs may change the documented dispute payload shape before a live capture exists. The mapper
