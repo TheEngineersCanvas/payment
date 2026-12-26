@@ -90,6 +90,24 @@ Bachs has no lookup-by-your-reference endpoint anywhere, so Bachs `verify()` acc
 reference returns a clear error instead of a confusing 404. After payment, verifying by
 checkout id returns the underlying payment (its id is the charge id you will refund later).
 
+### Restricting checkout channels (including Pay with OPay)
+
+`channels` maps to Bachs currency-bound `payment_method_types`. On an NGN checkout,
+`channels: ["opay"]` sends exactly `["NGN_OPAY"]` and requests Bachs **Pay with OPay** without
+also adding bank transfer. Combined restrictions are sent only for channels that were
+explicitly requested: `["opay", "bank_transfer"]` becomes
+`["NGN_OPAY", "NGN_BANK_TRANSFER"]`.
+
+OPay is fail-closed. If `"opay"` is requested on a non-NGN amount, on a catalog checkout
+(which has no amount currency), or if no corridor can be mapped, `initialize()` returns a
+`ValidationError` (`code: "VALIDATION"`) before calling Bachs. It never falls back to an
+unrestricted checkout that offers every enabled corridor. Other unmappable channels retain
+their best-effort behaviour.
+
+Bachs reports OPay payments as `payment_method: "NGN_OPAY"` (checkout/payment retrieve) or
+`{ type: "ngn_opay" }` (list items); the SDK projects all of those to `channel: "opay"`.
+Pay with OPay payments **cannot be refunded through Bachs**.
+
 ## 4. Receive webhooks
 
 ```ts
@@ -189,7 +207,8 @@ if (refund.ok && refund.value.status.kind === "processing") { /* wait for refund
   `refund.failed` (typed on `event.refund`), or by polling `client.refunds.fetch(refundId)`.
 - **One refund per charge.** A partial refund forecloses the rest; a *failed* refund releases
   the charge again. The adapter checks `is_refundable` before creating anything.
-- Refunds return to the customer's original rail.
+- Refunds return to the customer's original rail. Pay with OPay (`channel: "opay"`) payments
+  cannot be refunded through Bachs.
 - **A partial refund is sized in the settlement currency**, which is not always the charge
   currency: under adaptive pricing a GHS charge can settle in USD. The adapter reads
   `GET /v1/payments/charges/{charge_id}` for `settlement_currency`, validates the currency of the

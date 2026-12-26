@@ -1,6 +1,6 @@
 # Project Memory: Important Context
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-26
 
 ---
 
@@ -16,7 +16,7 @@
 ## Distribution
 
 1. **Public npm, lowercase scope.** The package is `@theengineerscanvas/payment`. npm rejects uppercase letters in new package names, so the historical `@TheEngineersCanvas` casing must never return to package metadata, imports, docs, or examples.
-2. **Pre-1.0 versioning.** Canonical versions are `0.1.0-rc.N`; the numeric prerelease identifier keeps `rc.9 < rc.16`. RC16 remains on `latest`; RC17 and later prereleases use `next` only until 1.0.0. Consumers pin the exact version because breaking changes are allowed between RCs.
+2. **Pre-1.0 versioning.** Canonical versions are `0.1.0-rc.N`; the numeric prerelease identifier keeps `rc.9 < rc.16`. RC17 remains on `latest`; RC18 and later prereleases use `next` only until 1.0.0. Consumers pin the exact version because breaking changes are allowed between RCs.
 3. **No registry authentication.** The package is public; there is no `.npmrc` token requirement. GitHub Packages is retired.
 4. **Tag-driven release.** A `v*` tag runs the release workflow, which asserts the tag matches `package.json`, runs `bun run verify`, and publishes with `--provenance`. The first RC is published manually so the npm package and trusted publisher can be created.
 
@@ -33,8 +33,9 @@
    - **Bachs webhook payloads are not the REST payloads.** `data` carries `charge_id` (no `payment_id`), `status` is uppercase (`"SUCCEEDED"`), and `settlement_amount` can be the literal string `"None"`. The webhook layer keeps `payload`/`raw` verbatim and adds typed `refund` (`RefundWebhook`) / `dispute` (`Dispute`) projections where the payload has enough data; mapping is local and fails safe by omitting typed data, never by rejecting a verified event. Bachs refund webhooks omit currency and lifetime timestamps, so `RefundWebhook.amount` is present only when the payload explicitly carries currency — never infer it from the charge. Disputes: `won`/`lost`/`closed`/`prevented` are terminal, unknown statuses are not; `dispute.alert.created` is out of scope; `responseDeadlineAt` can move without a webhook.
    - **Dispute fixtures are documented samples, not live captures** until the sandbox account has a real dispute (`bachs trigger` cannot emit `dispute.*`). Refund fixture is a real event-history capture. Never present documented samples as live; update provenance when replaced.
    - `initiateTransfer` accepts `amount` XOR `quoteId`; a cross-currency payout needs `transfers.createQuote()` first. Mobile-money destinations need `type: "mobile_money"` + `phoneNumber`; three-decimal and crypto currencies are not representable.
-6. **Bachs payouts are the SDK's transfers.** Bachs `POST /v1/payouts` (to a payout destination `pd_...`) maps onto `client.transfers`; Bachs' own `/v1/transfers` endpoints are Connect platform↔account movements and are not used.
-7. **Subscriptions begin at checkout.** No provider has a create-subscription call; a subscription starts by completing a checkout for a recurring product. Bachs requires a catalog cart for that (`PaymentRequest.products`) — ad-hoc pricing can only sell one-off amounts — which is why the catalog-checkout path exists at all.
+6. **Bachs Pay with OPay is NGN-only and fail-closed.** `PaymentChannel "opay"` maps to corridor `NGN_OPAY` and is listed in Bachs capabilities. An explicit OPay request must never fall back to an unrestricted checkout: non-NGN amounts, catalog/no-amount-currency requests and unmappable corridors return `ValidationError` before calling Bachs. `*_OPAY` payment-method values and `{ type: "ngn_opay" }` list items reverse-map to `channel: "opay"`. OPay cannot be refunded through Bachs. Other channels keep best-effort corridor mapping.
+7. **Bachs payouts are the SDK's transfers.** Bachs `POST /v1/payouts` (to a payout destination `pd_...`) maps onto `client.transfers`; Bachs' own `/v1/transfers` endpoints are Connect platform↔account movements and are not used.
+8. **Subscriptions begin at checkout.** No provider has a create-subscription call; a subscription starts by completing a checkout for a recurring product. Bachs requires a catalog cart for that (`PaymentRequest.products`) — ad-hoc pricing can only sell one-off amounts — which is why the catalog-checkout path exists at all.
 
 ## Security Rules
 

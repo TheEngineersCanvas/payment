@@ -138,6 +138,10 @@ describe("mapBachsPaymentResponse", () => {
 
 describe("mapBachsChannel", () => {
   it("maps corridors to channels", () => {
+    expect(mapBachsChannel("OPAY")).toBe("opay");
+    expect(mapBachsChannel("NGN_OPAY")).toBe("opay");
+    expect(mapBachsChannel("MOMO_OPAY")).toBe("opay");
+    expect(mapBachsChannel({ type: "ngn_opay" })).toBe("opay");
     expect(mapBachsChannel("CARD")).toBe("card");
     expect(mapBachsChannel("USD_CARD")).toBe("card");
     expect(mapBachsChannel("NGN_BANK_TRANSFER")).toBe("bank_transfer");
@@ -611,12 +615,14 @@ describe("mapBachsWebhookEvent", () => {
 describe("list-item channel shapes", () => {
   it("maps the corridor string the retrieve endpoint sends", () => {
     expect(mapBachsChannel("NGN_CARD")).toBe("card");
+    expect(mapBachsChannel("NGN_OPAY")).toBe("opay");
     expect(mapBachsChannel("MOMO_GHS")).toBe("mobile_money");
   });
 
   it("maps the object list items send", () => {
     // Verified live: list items carry { type: "ngn_card", brand, last4 }.
     expect(mapBachsChannel({ type: "ngn_card" })).toBe("card");
+    expect(mapBachsChannel({ type: "ngn_opay" })).toBe("opay");
     expect(mapBachsChannel({ type: "momo_ghs" })).toBe("mobile_money");
   });
 

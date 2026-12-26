@@ -11,10 +11,19 @@
  *
  * Run:
  *   BACHS_SECRET_KEY=sk_live_... BACHS_CONFIRM_LIVE=1 bun run bachs:preflight
+ *   BACHS_SECRET_KEY=sk_live_... BACHS_CONFIRM_LIVE=1 bun run bachs:preflight -- --require-opay
+ *
+ * OPay is optional by default. `--require-opay` makes a missing or disabled
+ * NGN_OPAY collection method a blocking failure.
  *
  * Exit codes: 0 = ready, 1 = a blocking problem, 2 = warnings only (with --strict).
  */
 import { BachsSandbox } from "./bachs-sandbox.js";
+import {
+  opayPreflightLevel,
+  preflightExitCode,
+  type PreflightLevel,
+} from "./bachs-preflight-opay.js";
 
 const REQUIRED_EVENTS = [
   "collection.succeeded",
@@ -40,16 +49,17 @@ const RECOMMENDED_EVENTS = [
 
 interface Check {
   readonly name: string;
-  readonly level: "pass" | "warn" | "fail";
+  readonly level: PreflightLevel;
   readonly detail: string;
 }
 
 const checks: Check[] = [];
 const strict = process.argv.includes("--strict");
+const requireOpay = process.argv.includes("--require-opay");
 
 function record(name: string, level: Check["level"], detail: string): void {
   checks.push({ name, level, detail });
-  const mark = level === "pass" ? "✓" : level === "warn" ? "!" : "✗";
+  const mark = level === "pass" ? "✓" : level === "warn" ? "!" : level === "fail" ? "✗" : "·";
   console.log(`${mark} ${name}\n   ${detail}\n`);
 }
 
@@ -125,10 +135,20 @@ async function main(): Promise<void> {
   const methods = account.enabled_payment_methods ?? {};
   const ngnCard = methods["NGN_CARD"]?.enabled === true;
   const ngnTransfer = methods["NGN_BANK_TRANSFER"]?.enabled === true;
+  const ngnOpay = methods["NGN_OPAY"]?.enabled === true;
   record(
     "NGN collection methods",
     ngnCard || ngnTransfer ? "pass" : "fail",
     `NGN_CARD=${ngnCard} NGN_BANK_TRANSFER=${ngnTransfer}`,
+  );
+  record(
+    "NGN OPay",
+    opayPreflightLevel(ngnOpay, requireOpay),
+    ngnOpay
+      ? "NGN_OPAY=true"
+      : requireOpay
+        ? "NGN_OPAY is not enabled for this account (required by --require-opay)"
+        : "NGN_OPAY is not enabled for this account (optional; pass --require-opay to require it)",
   );
 
   // ----------------------------------------------------------------- balances
@@ -214,7 +234,8 @@ async function main(): Promise<void> {
   console.log("─".repeat(72));
   console.log(
     `Preflight: ${checks.length} checks · ${checks.filter((c) => c.level === "pass").length} pass · ` +
-      `${warnings.length} warn · ${failures.length} fail`,
+      `${warnings.length} warn · ${failures.length} fail · ` +
+      `${checks.filter((c) => c.level === "info").length} info`,
   );
 
   if (failures.length > 0) {
@@ -231,6 +252,4 @@ async function main(): Promise<void> {
 }
 
 await main();
-const failed = checks.some((check) => check.level === "fail");
-const warned = checks.some((check) => check.level === "warn");
-process.exit(failed ? 1 : strict && warned ? 2 : 0);
+process.exit(preflightExitCode(checks, strict));

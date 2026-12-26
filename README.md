@@ -9,15 +9,15 @@ Provider-agnostic TypeScript SDK for payment processing. One API, any provider.
 The package is public on npm, so no registry token or `.npmrc` is required.
 
 ```bash
-bun add --exact @theengineerscanvas/payment@0.1.0-rc.17
+bun add --exact @theengineerscanvas/payment@0.1.0-rc.18
 ```
 or
 ```bash
-npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.17
+npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.18
 ```
 
-> **Pre-1.0.** Release candidates use the semver form `0.1.0-rc.N`. RC17 is
-> published on npm. Pin the exact version — breaking changes are allowed
+> **Pre-1.0.** Release candidates use the semver form `0.1.0-rc.N`. RC18 is
+> the current prerelease. Pin the exact version — breaking changes are allowed
 > between RCs. Only
 > the exports of `src/public-api/index.ts` are protected by the versioning
 > policy, and the provider adapters are validated against recorded contracts
@@ -208,7 +208,7 @@ PaymentModule.forRoot(config, { webhookPath: "hooks/paystack" });
 | Provider | Status |
 |----------|--------|
 | Paystack | Live — payments, webhooks, refunds, transfers |
-| Bachs | Sandbox-validated — payments (hosted checkout, one-off and catalog), webhooks, refunds, payouts, products, subscriptions, customers, portal sessions. End-to-end live validation is the 1.0 gate; the adapters follow the published OpenAPI schema (see `docs/bachs-guide.md`) |
+| Bachs | Sandbox-validated — payments (hosted checkout, one-off and catalog, including NGN Pay with OPay), webhooks, refunds, payouts, products, subscriptions, customers, portal sessions. End-to-end live validation is the 1.0 gate; the adapters follow the published OpenAPI schema (see `docs/bachs-guide.md`) |
 
 ## For AI agents
 

@@ -8,11 +8,23 @@ The package moved to public npm under a lowercase scope in RC16:
 
 - Replace every `@TheEngineersCanvas/payment` import with
   `@theengineerscanvas/payment` (including the `/nestjs` subpath).
-- Pin the exact version: `bun add --exact @theengineerscanvas/payment@0.1.0-rc.17`.
+- Pin the exact version: `bun add --exact @theengineerscanvas/payment@0.1.0-rc.18`.
 - Version labels use the semver form `0.1.0-rc.N`; the old `RC16` label is
-  historical. Use `0.1.0-rc.17` in `package.json` and install commands.
+  historical. Use `0.1.0-rc.18` in `package.json` and install commands.
 - Remove any GitHub Packages `.npmrc` token configuration; public npm needs no
   registry authentication.
+
+### Upgrading to 0.1.0-rc.18
+
+- `PaymentChannel` now includes `"opay"` for Bachs Pay with OPay, and Bachs capabilities list
+  `"opay"` in `supportedChannels`.
+- On an NGN checkout, `channels: ["opay"]` sends only `payment_method_types: ["NGN_OPAY"]`.
+  Add `"bank_transfer"` explicitly if both should be offered.
+- Explicit OPay requests are fail-closed: non-NGN amounts and catalog checkouts without an
+  amount currency return `ValidationError` before calling Bachs. Other channels keep their
+  existing mapping and fallback behaviour.
+- OPay payments project to `channel: "opay"` in verify, fetch and list results, and cannot be
+  refunded through Bachs.
 
 ## Why Migrate
 

@@ -9,6 +9,8 @@ import { Money } from "../../src/domain/money/money.js";
 import { PaymentReference } from "../../src/domain/reference/payment-reference.js";
 import type { PaymentRequest } from "../../src/domain/payment/payment-request.js";
 import type { ProviderConfig } from "../../src/application/ports/provider-factory.js";
+import { ValidationError } from "../../src/errors/validation-error.js";
+import { ErrorCode } from "../../src/errors/error-codes.js";
 import { HmacWebhookVerifier } from "../../src/infrastructure/webhook/hmac-webhook-verifier.js";
 import { MockHttpClient } from "../../src/infrastructure/http/mock-http-client.js";
 import { NoopLogger } from "../../src/infrastructure/logging/noop-logger.js";
@@ -96,10 +98,83 @@ describe("Provider contract — Bachs", () => {
         pricing?: { amount?: string; currency?: string; price_type?: string };
         reference?: string;
         success_url?: string;
+        payment_method_types?: ReadonlyArray<string>;
       };
       expect(body.pricing).toEqual({ currency: "NGN", amount: "75000.00", price_type: "fixed" });
       expect(body.reference).toBe("order-9001");
       expect(body.success_url).toBe("https://example.com/success");
+      expect(body.payment_method_types).toBeUndefined();
+    });
+
+    it("sends NGN_OPAY only when OPay alone is requested", async () => {
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, {
+        status: 201,
+        body: loadFixture("bachs-checkout-create.json"),
+      });
+
+      const result = await adapter.initialize(createBaseRequest({ channels: ["opay"] }));
+
+      expect(result.ok).toBe(true);
+      const body = JSON.parse(http.getRequests()[0]!.body ?? "{}") as {
+        payment_method_types?: ReadonlyArray<string>;
+      };
+      expect(body.payment_method_types).toEqual(["NGN_OPAY"]);
+    });
+
+    it("combines explicitly requested OPay and bank transfer corridors", async () => {
+      http.on("POST", `${BASE_URL}/v1/checkout-sessions`, {
+        status: 201,
+        body: loadFixture("bachs-checkout-create.json"),
+      });
+
+      const result = await adapter.initialize(
+        createBaseRequest({ channels: ["opay", "bank_transfer"] }),
+      );
+
+      expect(result.ok).toBe(true);
+      const body = JSON.parse(http.getRequests()[0]!.body ?? "{}") as {
+        payment_method_types?: ReadonlyArray<string>;
+      };
+      expect(body.payment_method_types).toEqual(["NGN_OPAY", "NGN_BANK_TRANSFER"]);
+    });
+
+    it("fails closed for OPay on a non-NGN checkout without calling Bachs", async () => {
+      const result = await adapter.initialize(
+        createBaseRequest({
+          amount: Money({ amount: 5000, currency: "USD" }),
+          channels: ["opay", "card"],
+        }),
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.code).toBe(ErrorCode.VALIDATION);
+      expect(result.error.meta).toMatchObject({
+        channel: "opay",
+        reason: "opay_requires_ngn",
+        currency: "USD",
+      });
+      expect(http.getRequests()).toHaveLength(0);
+    });
+
+    it("fails closed for OPay on a catalog checkout without an amount currency", async () => {
+      const result = await adapter.initialize({
+        products: [{ productId: "prod_123", quantity: 1 }],
+        reference: PaymentReference("order-cart-opay"),
+        customer: { kind: "new", email: "test@example.com" },
+        channels: ["opay"],
+      });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.code).toBe(ErrorCode.VALIDATION);
+      expect(result.error.meta).toMatchObject({
+        channel: "opay",
+        reason: "opay_requires_amount_currency",
+      });
+      expect(http.getRequests()).toHaveLength(0);
     });
 
     it("returns an error when the provider fails", async () => {
@@ -153,6 +228,22 @@ describe("Provider contract — Bachs", () => {
       expect(http.getRequests()).toHaveLength(0);
     });
 
+    it("maps NGN_OPAY from a checkout session to the opay channel", async () => {
+      const session = JSON.parse(loadFixture("bachs-checkout-get.json")) as Record<string, unknown>;
+      delete session["charge"];
+      session["payment_method"] = "NGN_OPAY";
+      http.on("GET", `${BASE_URL}/v1/checkout-sessions/chk_1M2N3o4P5q6R7s8T`, {
+        status: 200,
+        body: JSON.stringify(session),
+      });
+
+      const result = await adapter.verify(PaymentReference("chk_1M2N3o4P5q6R7s8T"));
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.channel).toBe("opay");
+    });
+
     it("returns an error when the checkout does not exist", async () => {
       http.on("GET", `${BASE_URL}/v1/checkout-sessions/chk_missing`, {
         status: 404,
@@ -178,6 +269,21 @@ describe("Provider contract — Bachs", () => {
       expect(result.value.id).toBe("ch_1a2b3c4d5e6f");
       expect(result.value.metadata["order_id"]).toBe("ORD-9001");
     });
+
+    it("maps OPAY from a retrieved payment to the opay channel", async () => {
+      const payment = JSON.parse(loadFixture("bachs-payment-get.json")) as Record<string, unknown>;
+      payment["payment_method"] = "OPAY";
+      http.on("GET", `${BASE_URL}/v1/payments/ch_1a2b3c4d5e6f`, {
+        status: 200,
+        body: JSON.stringify(payment),
+      });
+
+      const result = await adapter.fetch("ch_1a2b3c4d5e6f");
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.channel).toBe("opay");
+    });
   });
 
   describe("list", () => {
@@ -198,6 +304,23 @@ describe("Provider contract — Bachs", () => {
       expect(result.value.nextCursor).toBe("cur_2");
       expect(result.value.items[0]!.status.kind).toBe("success");
       expect(result.value.items[1]!.status.kind).toBe("failed");
+    });
+
+    it("maps an ngn_opay list-item object to the opay channel", async () => {
+      const list = JSON.parse(loadFixture("bachs-payment-list.json")) as {
+        items: Array<Record<string, unknown>>;
+      };
+      list.items[0]!["payment_method"] = { type: "ngn_opay" };
+      http.on("GET", `${BASE_URL}/v1/payments`, {
+        status: 200,
+        body: JSON.stringify(list),
+      });
+
+      const result = await adapter.list();
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.items[0]!.channel).toBe("opay");
     });
 
     it("passes a cursor through instead of an offset", async () => {
@@ -224,6 +347,7 @@ describe("Provider contract — Bachs", () => {
       expect(adapter.capabilities.supportedCurrencies).toContain("NGN");
       expect(adapter.capabilities.supportedChannels).toContain("card");
       expect(adapter.capabilities.supportedChannels).toContain("mobile_money");
+      expect(adapter.capabilities.supportedChannels).toContain("opay");
     });
   });
 

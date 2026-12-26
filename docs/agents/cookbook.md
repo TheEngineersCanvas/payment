@@ -85,7 +85,11 @@ redirect(result.value.authorizationUrl!);
 - `customer` variants: `{ kind: "new", email, name?, phone? }`,
   `{ kind: "existing", providerCustomerId }`, `{ kind: "inline", customer }`.
 - Optional: `metadata` (≤20 keys on Bachs), `expiresAt` (Bachs clamps to 24 h),
-  `channels` (best-effort mapping to Bachs corridors; unknown channels fall back to all).
+  `channels` (best-effort mapping to Bachs corridors; unknown non-OPay channels fall back to
+  all). `"opay"` is Bachs Pay with OPay on NGN checkouts only and is **fail-closed**: a
+  non-NGN or no-amount-currency/catalog request returns `ValidationError` before calling
+  Bachs instead of offering all corridors. `["opay"]` sends only `NGN_OPAY`; add
+  `"bank_transfer"` explicitly to offer both. OPay payments cannot be refunded through Bachs.
 - **Bachs `success_url`/`cancel_url` must be publicly reachable** — `localhost` is rejected even
   in sandbox. Use a tunnel while developing.
 - `result.value.id` is the provider resource id. On Bachs that is the checkout id (`chk_...`);
@@ -252,7 +256,7 @@ if (refund.ok && refund.value.status.kind === "pending") {
   the adapter validates it against the charge and returns a `ValidationError` locally instead of
   sizing a refund in the wrong currency. `Payment.settlementAmount` carries the settlement side
   where the provider publishes it (list items).
-- Refunds return to the customer's original rail. `client.refunds.fetch(id)` works on both providers.
+- Refunds return to the customer's original rail. Pay with OPay (`channel: "opay"`) payments cannot be refunded through Bachs. `client.refunds.fetch(id)` works on both providers.
 - Paystack refunds can sit in `needs-attention`, which means the merchant must supply the
   customer's bank details before the money moves. The SDK reports it as `status: "pending"` with
   `providerStatus: "needs-attention"` — do not treat it as progress or as a failure.

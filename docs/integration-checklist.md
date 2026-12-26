@@ -3,10 +3,11 @@
 Scope: one Next.js (App Router) app, one Bachs merchant account, Naira.
 Paystack is deliberately out of scope for this pass.
 
-Status of every item below is **closed** against the v0.1.0-rc.17 build: each
-"Verified" column names how it was proven, or says what still needs your
-account. The public npm publish is the final release step; the install row
-records the artifact and the command that confirms it.
+Status of every item below is **closed** against the v0.1.0-rc.18 build,
+except publication checks explicitly marked pending: each "Verified" column
+names how it was proven, or says what still needs your account or the registry.
+The public npm publish is the final release step; the install row records the
+command that confirms the artifact after publication.
 
 ---
 
@@ -15,6 +16,8 @@ records the artifact and the command that confirms it.
 ```bash
 BACHS_SECRET_KEY=sk_live_... BACHS_WEBHOOK_SECRET=whsec_... \
 BACHS_CONFIRM_LIVE=1 bun run bachs:preflight
+# Add `-- --require-opay` when OPay is a launch requirement; without it a
+# disabled NGN_OPAY is reported as informational only.
 ```
 
 The script refuses to touch a live key without `BACHS_CONFIRM_LIVE=1`, then checks:
@@ -24,14 +27,18 @@ The script refuses to touch a live key without `BACHS_CONFIRM_LIVE=1`, then chec
 | Secret key prefix | `sk_live_`/`sk_sandbox_` routes to the matching host automatically |
 | `NGN accepted` | NGN is in the account's supported fiat list |
 | `NGN collection methods` | `NGN_CARD` and/or `NGN_BANK_TRANSFER` are enabled |
+| `NGN OPay` | Reports `NGN_OPAY` from `enabled_payment_methods`; optional by default, blocking with `-- --require-opay` |
 | **Settlement currency** | **The important one.** If the balance is NGN, charges settle in NGN and partial refunds are NGN. If the balance is USD (conversion), `charge.currency` is NGN but `settlement_currency` is USD, and a partial refund must be issued in USD. A production Naira account normally settles in NGN |
 | Webhook secret + endpoint | A `whsec_` secret and at least one enabled HTTPS endpoint subscribed to the required events |
 | Capabilities | `ngn_card_collection`, `bank_transfer` present |
 | NGN bank list | Institutions returned for `country=NG` (254 on the validation account) |
 
-Current sandbox result: **9 pass, 2 warn, 1 fail** — the fail was the deleted test
-endpoint, and the warnings are the USD-balance conversion that your NGN account
-will not have. Re-running with your live key is the first task on the project.
+Current sandbox result from the pre-OPay run: **9 pass, 2 warn, 1 fail** across 12
+checks — the fail was the deleted test endpoint, and the warnings are the
+USD-balance conversion that your NGN account will not have. RC18 adds the
+`NGN OPay` row, so a rerun reports 13 checks (that row is informational when
+disabled, or a pass when enabled). Re-running with your live key is the first
+task on the project.
 
 ---
 
@@ -39,17 +46,17 @@ will not have. Re-running with your live key is the first task on the project.
 
 | Item | Status | Verified |
 |---|---|---|
-| Install from public npm, no registry token | ✅ | `npm view @theengineerscanvas/payment@0.1.0-rc.17 version` and a clean-room install; no `.npmrc` |
-| Pin the version exactly | ✅ | `0.1.0-rc.17`; pre-1.0, breaking changes are allowed between RCs |
+| Install from public npm, no registry token | ⏳ pending publish | After `next` publication, run `npm view @theengineerscanvas/payment@0.1.0-rc.18 version` and a clean-room exact install; no `.npmrc` |
+| Pin the version exactly | ✅ | `0.1.0-rc.18`; pre-1.0, breaking changes are allowed between RCs |
 | Node 18+ | ✅ | CI matrix runs 18/20/22; `engines` declares `>=18` |
 | ESM and CJS both resolve | ✅ | `attw` 🟢 on node10/node16-CJS/node16-ESM/bundler, all three entry points |
 | `node:crypto` available | ✅ | The SDK uses it for HMAC and the content-hash event id, so the route must run on the **Node runtime** |
 | Zero runtime dependencies | ✅ | `package.json` has none |
 
 ```bash
-bun add --exact @theengineerscanvas/payment@0.1.0-rc.17
+bun add --exact @theengineerscanvas/payment@0.1.0-rc.18
 # or
-npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.17
+npm install --save-exact @theengineerscanvas/payment@0.1.0-rc.18
 ```
 
 ---
@@ -121,6 +128,7 @@ correct implementation). It must be idempotent and safe to call twice.
 | Two-decimal conversion to Bachs' decimal strings | ✅ | Live: `"100.00"` stored as `"100.00"`; XOF/XAF also two-decimal at Bachs |
 | Charge vs settlement currency modelled separately | ✅ | Live: USD 20.00 checkout charged NGN 28,984.85 with `settlementAmount` USD 20.00 |
 | Three-decimal currencies refused | ✅ | `ValidationError` before any request |
+| OPay channel is NGN-only and fail-closed | ✅ | `["opay"]` sends only `NGN_OPAY`; non-NGN and catalog/no-currency requests return `ValidationError` before Bachs. OPay cannot be refunded through Bachs |
 
 Record **both** figures if you report revenue in NGN: `payment.amount` is what
 was charged; `payment.settlementAmount` is what lands in the balance (list rows
@@ -193,14 +201,15 @@ Required subscriptions: `collection.succeeded`, `collection.failed`,
 
 ## 9. Go-live sequence
 
-1. `bun run bachs:preflight` with the live key → resolve every `fail`, read every `warn`.
+1. `bun run bachs:preflight` with the live key → resolve every `fail`, read every `warn`. Add `-- --require-opay` if launching OPay.
 2. Deploy the webhook route; register the endpoint with the required events; store the `whsec_`.
 3. Send a real ₦100 card payment through the hosted checkout.
 4. Confirm the webhook arrived, verified, and fulfilled **once** (replay it and check the dedupe).
 5. Refund ₦100 (full). Confirm `refunds.fetch` shows `succeeded`.
 6. Partial refund ₦50 on a second payment. Confirm the currency rule matches your balance.
-7. Only then enable payouts, if used.
-8. Keep Paystack out of the routing until its test-mode pass.
+7. If offering OPay, initialize with `channels: ["opay"]`, confirm the checkout offers OPay only, and complete a small real payment. Do not attempt a Bachs refund for it.
+8. Only then enable payouts, if used.
+9. Keep Paystack out of the routing until its test-mode pass.
 
 ## 10. Monitoring
 

@@ -803,8 +803,22 @@ interface PortalSession {
 ### PaymentChannel
 
 ```ts
-type PaymentChannel = "card" | "bank" | "ussd" | "qr" | "mobile_money" | "bank_transfer" | (string & {});
+type PaymentChannel =
+  | "card"
+  | "bank"
+  | "ussd"
+  | "qr"
+  | "mobile_money"
+  | "bank_transfer"
+  | "opay"
+  | (string & {});
 ```
+
+`"opay"` is Bachs Pay with OPay, available on NGN checkouts only and not refundable through
+Bachs. An explicit `"opay"` request without an NGN amount currency — including a catalog
+checkout — returns `ValidationError` before calling Bachs; it never falls back to all
+corridors. Bachs payment methods `OPAY`, `NGN_OPAY`, any `*_OPAY`, and list-item
+`{ type: "ngn_opay" }` shapes project to `channel: "opay"`.
 
 ### PaymentAttempt
 

@@ -88,9 +88,9 @@ export function mapBachsPaymentStatus(
 }
 
 /**
- * Bachs reports corridors (`USD_CARD`, `MOMO_GHS`, `NGN_BANK_TRANSFER`).
- * Card charges report plain `CARD`. Unknown corridors stay undefined rather
- * than guessing.
+ * Bachs reports corridors (`USD_CARD`, `MOMO_GHS`, `NGN_BANK_TRANSFER`,
+ * `NGN_OPAY`). Card charges report plain `CARD`. Unknown corridors stay
+ * undefined rather than guessing.
  */
 export function mapBachsChannel(
   method: string | BachsPaymentMethodInfo | null | undefined,
@@ -100,6 +100,7 @@ export function mapBachsChannel(
   const raw = typeof method === "string" ? method : method?.type;
   if (typeof raw !== "string" || raw.length === 0) return undefined;
   const value = raw.toUpperCase();
+  if (value === "OPAY" || value.endsWith("_OPAY")) return "opay";
   if (value === "CARD" || value.endsWith("_CARD")) return "card";
   if (value === "BANK" || value === "BANK_TRANSFER" || value.endsWith("_BANK_TRANSFER")) {
     return "bank_transfer";

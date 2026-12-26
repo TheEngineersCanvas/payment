@@ -9,6 +9,7 @@ Read these before writing code against this package:
 - Money is **minor units** in the SDK (`Money({ amount: 2900, currency: "USD" })` is $29.00). Bachs wants major-unit decimal strings; the adapter converts. Never do currency maths with floats.
 - A `Payment` from a **catalog checkout has no `amount`** until the provider prices it (verify/fetch/webhook). Partial refunds are sized in the charge settlement currency (Bachs), not the charge currency.
 - Expected failures return `Result<T, E>` — check `result.ok`. Only programmer errors throw (`ValidationError`, `ConfigurationError`).
+- Bachs checkout channels map to currency-bound corridors. `"opay"` is Pay with OPay on NGN checkouts only and is fail-closed: non-NGN or catalog/no-amount-currency requests return `ValidationError` before calling Bachs. `["opay"]` sends only `NGN_OPAY`; add `"bank_transfer"` explicitly to offer both. OPay cannot be refunded through Bachs.
 - Webhooks are the fulfilment source of truth, not redirects. Verify the **raw body** before parsing. Verified Bachs refund/dispute events expose typed `refund` / `dispute` views alongside raw data; verified `dispute.won` / `dispute.lost` map to terminal statuses, while unknown statuses stay non-terminal.
 - Payment references are **app-owned**; the SDK never generates them. `idempotencyKey` is provider-dependent: Bachs documents an `Idempotency-Key` header (and deduplicates refunds by key), Paystack documents none, so a retried Paystack write can repeat — reconcile before retrying (`providers.capabilities(id).supportsIdempotencyKey`).
 - Never log secrets or portal URLs. The logger redacts common secret fields automatically.
@@ -67,7 +68,7 @@ if (event.ok && event.value.type === "payment.succeeded") {
 
 | Member | Covers |
 |---|---|
-| `payments` | initialize (one-off or catalog checkout), verify, fetch, list |
+| `payments` | initialize (one-off or catalog), verify, fetch, list. Bachs `channels` supports NGN-only `"opay"`; explicit OPay requests fail before Bachs when the amount currency is missing or not NGN, never falling back to all corridors |
 | `refunds` | create (full/partial), fetch |
 | `transfers` | bank codes, account resolve, recipients, payout quotes (cross-currency), initiate/fetch/list payouts |
 | `webhooks` | receive + verify, any provider, raw body |

@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-rc.18] — 2026-12-26
+
+First-class Bachs Pay with OPay support for NGN checkouts (`NGN_OPAY`).
+
+### Added
+
+- **`"opay"` is a documented `PaymentChannel`.** It requests Bachs Pay with OPay on NGN checkouts only, maps to the exact `NGN_OPAY` corridor, and is listed in Bachs' `supportedChannels` capability.
+- **Combined channel restrictions remain explicit.** `channels: ["opay", "bank_transfer"]` sends `NGN_OPAY` plus `NGN_BANK_TRANSFER`; `["opay"]` alone sends only `NGN_OPAY` and does not add bank transfer.
+- **OPay reverse mapping across payment projections.** Bachs `OPAY`, `NGN_OPAY`, any `*_OPAY`, and list-item `{ type: "ngn_opay" }` values map to `channel: "opay"` in verify, fetch and list results.
+- **OPay preflight reporting.** `bachs:preflight` reports `NGN_OPAY` from `enabled_payment_methods`; `--require-opay` turns a missing or disabled method into a blocking failure while keeping OPay optional by default.
+
+### Changed
+
+- **Explicit OPay requests fail closed.** Non-NGN amounts, catalog checkouts with no amount currency, and an unmappable OPay corridor return a typed `ValidationError` (`code: "VALIDATION"`) before any Bachs request instead of silently offering every corridor. Other channels retain their existing best-effort mapping and fallback behaviour.
+- OPay payments cannot be refunded through Bachs; guides and checklists state this explicitly.
+
 ## [0.1.0-rc.17] — 2026-12-18
 
 Typed Bachs refund and dispute webhook data, including terminal dispute outcomes.

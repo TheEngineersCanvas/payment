@@ -34,8 +34,8 @@ import type { IdGenerator } from "../../../application/ports/id-generator.js";
 import type { Provider } from "../../../domain/provider/provider.js";
 import type { Payment } from "../../../domain/payment/payment.js";
 import type { PaymentRequest } from "../../../domain/payment/payment-request.js";
-import type { PaymentReference } from "../../../domain/reference/payment-reference.js";
 import type { PaymentChannel } from "../../../domain/payment/payment-channel.js";
+import type { PaymentReference } from "../../../domain/reference/payment-reference.js";
 import { Currency } from "../../../domain/money/currency.js";
 import type { Money } from "../../../domain/money/money.js";
 import { ValidationError } from "../../../errors/validation-error.js";
@@ -63,6 +63,7 @@ import {
 import { parseBachsWebhook } from "./bachs-webhook.js";
 import { fromBachsAmount, toBachsAmount } from "./bachs-money.js";
 import { resolveBachsPagination } from "./bachs-pagination.js";
+import { resolveBachsCorridors, type BachsCorridorResolution } from "./bachs-corridors.js";
 import type {
   BachsChargeStatusResponse,
   BachsCreateCheckoutSessionRequest,
@@ -103,7 +104,7 @@ const PAYOUT_CURRENCIES: ReadonlyArray<Currency> = [
 ].map((code) => code as Currency);
 
 const CHANNELS: ReadonlyArray<PaymentChannel> = [
-  "card", "bank_transfer", "mobile_money", "crypto",
+  "card", "bank_transfer", "mobile_money", "crypto", "opay",
 ];
 
 const BACHS_CAPABILITIES: ProviderCapabilities = {
@@ -134,23 +135,6 @@ const COUNTRY_BY_CURRENCY: Readonly<Record<string, string>> = {
   ZMW: "ZM",
   MWK: "MW",
   RWF: "RW",
-};
-
-const CARD_CORRIDORS: Readonly<Record<string, string>> = {
-  USD: "USD_CARD",
-  NGN: "NGN_CARD",
-};
-
-const MOMO_CORRIDORS: Readonly<Record<string, string>> = {
-  GHS: "MOMO_GHS",
-  KES: "MOMO_KES",
-  TZS: "MOMO_TZS",
-  UGX: "MOMO_UGX",
-  XAF: "MOMO_XAF",
-  XOF: "MOMO_XOF",
-  RWF: "MOMO_RWF",
-  MWK: "MOMO_MWK",
-  ZMW: "MOMO_ZMW",
 };
 
 export class BachsAdapter implements PaymentProvider, SubscriptionProvider {
@@ -185,7 +169,9 @@ export class BachsAdapter implements PaymentProvider, SubscriptionProvider {
 
   async initialize(req: PaymentRequest): Promise<Result<Payment, PaymentError>> {
     const correlationId = req.correlationId ?? this.idGenerator.generate();
-    const body = buildCheckoutSessionRequest(req, this.clock.now());
+    const bodyResult = buildCheckoutSessionRequest(req, this.clock.now());
+    if (!bodyResult.ok) return err(bodyResult.error);
+    const body = bodyResult.value;
 
     if (req.channels && !body.payment_method_types) {
       this.logger.warn("bachs cannot restrict to the requested channels; offering all corridors", {
@@ -1033,7 +1019,12 @@ export class BachsAdapter implements PaymentProvider, SubscriptionProvider {
 function buildCheckoutSessionRequest(
   req: PaymentRequest,
   now: Date,
-): BachsCreateCheckoutSessionRequest {
+): Result<BachsCreateCheckoutSessionRequest, ValidationError> {
+  const corridors = resolveBachsCorridors(req.channels, req.amount?.currency);
+  if (corridors.kind === "invalid") {
+    return err(opayValidationError(corridors));
+  }
+
   const productCart = req.products?.length
     ? req.products.map((item) => ({
         product_id: item.productId,
@@ -1057,22 +1048,36 @@ function buildCheckoutSessionRequest(
     };
   }
 
-  // Corridor restrictions are currency-bound, and a cart's currency is not
-  // known until the checkout resolves it: the restriction is omitted and
-  // `initialize` warns.
-  const corridorCurrency = req.amount?.currency;
-
-  return {
+  return ok({
     ...(productCart ? { product_cart: productCart } : { pricing }),
     reference: req.reference,
     success_url: req.callbackUrl,
     customer: mapCustomerRequest(req.customer),
     metadata: req.metadata ? { ...req.metadata } : undefined,
     expires_in_minutes: expiresInMinutes(req.expiresAt, now),
-    payment_method_types: req.channels && corridorCurrency
-      ? mapChannelsToCorridors(req.channels, corridorCurrency)
-      : undefined,
-  };
+    payment_method_types:
+      corridors.kind === "restricted" ? corridors.paymentMethodTypes : undefined,
+  });
+}
+
+function opayValidationError(
+  resolution: Extract<BachsCorridorResolution, { kind: "invalid" }>,
+): ValidationError {
+  const message =
+    resolution.reason === "opay_requires_amount_currency"
+      ? "Bachs Pay with OPay requires an NGN checkout with an explicit amount; catalog checkouts have no amount currency to restrict"
+      : resolution.reason === "opay_requires_ngn"
+        ? `Bachs Pay with OPay is only available for NGN checkouts; received ${resolution.currency ?? "an unknown currency"}`
+        : "Bachs cannot map the requested OPay channel to a checkout corridor";
+
+  return new ValidationError(message, {
+    provider: "bachs",
+    meta: {
+      channel: "opay",
+      reason: resolution.reason,
+      ...(resolution.currency ? { currency: resolution.currency } : {}),
+    },
+  });
 }
 
 function mapCustomerRequest(
@@ -1094,42 +1099,6 @@ function mapCustomerRequest(
         phone_number: customer.phone,
       };
   }
-}
-
-/**
- * Bachs checkout restrictions are currency-bound corridors (`USD_CARD`,
- * `MOMO_GHS`, ...), a finer grain than the domain's channels. When nothing
- * maps cleanly the restriction is omitted and every enabled corridor is
- * offered, which is safer than rejecting a payable checkout — `initialize`
- * warns when that happens.
- */
-function mapChannelsToCorridors(
-  channels: ReadonlyArray<PaymentChannel>,
-  currencyCode: Currency,
-): ReadonlyArray<string> | undefined {
-  const corridors = new Set<string>();
-
-  for (const channel of channels) {
-    switch (channel) {
-      case "card": {
-        const corridor = CARD_CORRIDORS[currencyCode];
-        if (corridor) corridors.add(corridor);
-        break;
-      }
-      case "bank_transfer":
-        if (currencyCode === "NGN") corridors.add("NGN_BANK_TRANSFER");
-        break;
-      case "mobile_money": {
-        const corridor = MOMO_CORRIDORS[currencyCode];
-        if (corridor) corridors.add(corridor);
-        break;
-      }
-      default:
-        break;
-    }
-  }
-
-  return corridors.size > 0 ? [...corridors] : undefined;
 }
 
 /**
