@@ -21,6 +21,21 @@ Never sacrifice long-term quality for short-term speed.
 
 ---
 
+# Communication
+
+The Founder/Product Owner is a human, not an AI agent. Communicate plainly.
+
+- Define technical or financial terms the first time they appear.
+- Prefer a concrete example (a user action, a naira amount) over internal vocabulary.
+- When a decision is needed, ask one clear question and explain the trade-off in product terms.
+- Do not use unexplained shorthand such as FX, ZDR, SSE, idempotency or pricing version in conversation.
+- Keep the answer focused on what the reader needs to decide or understand.
+- Product copy leads with what the customer can do, not competitor limitations or disclaimers. State a constraint only when the customer needs it to act.
+- Never make absolute privacy or security claims that stop being true once saved data is used as intended (for example, saying memory is never sent to an AI model when saved memories are used as chat context).
+- Design and name capabilities generically across providers unless one provider adds real user value.
+
+---
+
 # Source of Truth
 
 Before making any engineering decision, consult the project documentation.
@@ -122,6 +137,8 @@ Explain:
 - security impact
 
 Then provide an implementation plan.
+
+Before an implementation plan is shown to the Founder/Product Owner, dispatch a reviewer subagent to review the plan. Send the plan, the relevant documentation context, the acceptance criteria and the risks/traps it must check. Resolve the reviewer's findings and include the outcome before presenting the plan.
 
 Only then begin implementation.
 
@@ -242,6 +259,21 @@ Verify:
 ✓ Maintainability
 
 ✓ Documentation updated
+
+---
+
+# Independent Review
+
+After implementation and self-review, and before the final response or commit, obtain an independent review for any task that changes executable code, configuration, migrations, tests, CI, Docker, dependencies, or security-sensitive behaviour. Documentation-only tasks may skip the subagent review but still require self-review.
+
+Follow `docs/engineering/review-protocol.md`. The procedure is not optional, and the two rules that matter most are:
+
+1. **Send a packet, not an open mandate.** The reviewer receives a written contract (objective, acceptance criteria, non-goals), the diff, the evidence already produced, the relevant invariants, the known trade-offs, and falsification questions. A reviewer that must rediscover the task spends its budget on exploration instead of judgement.
+2. **Review depth is decided by path, not by how risky the change feels.** Small diffs on checkout, money conversion, provider transports, webhooks, public API types, release tooling or security-sensitive paths are reviewed at the strictest tier. Nothing in the protocol permits skipping a review that the first paragraph requires.
+
+The reviewer is read-only and advisory. Fix high and medium findings before completion, re-run the relevant checks, record accepted low findings and deferred work in `docs/memory/technical-debt.md`, and state the outcome (including false positives and anything not examined) in the final summary.
+
+If a review subagent is unavailable, or the Founder waives it, perform a documented manual self-review and say so explicitly. The implementer verifies every finding rather than applying it blindly.
 
 ---
 
@@ -440,6 +472,8 @@ A task is only considered complete when:
 ✓ Feature implemented
 
 ✓ Code reviewed
+
+✓ Independent review completed (subagent, or documented manual fallback)
 
 ✓ Security reviewed
 

@@ -205,3 +205,15 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 **Resolution:** Refund webhooks expose a narrower `RefundWebhook` projection with optional `amount` only when the payload itself carries currency, while dispute webhooks use the full `Dispute` model against clearly labelled documented fixtures. Both preserve raw data, fail safe by omitting typed data on incomplete/invalid payloads, and make no extra provider calls.
 
 **Prevention:** Capture the real payload before choosing the target domain type. If a provider's mandatory domain fields are absent, model the event's proven subset rather than fabricating values or enriching silently. Keep fixture provenance explicit about documented versus live sources.
+
+---
+
+## LL-017: Self-review is not an independent review
+
+**Problem:** The rc.18 OPay implementation passed types, lint, 424 tests, docs checks, package audits and tarball inspection, then was committed without an independent reviewer. The repository's operating manual lacked the independent-review gate already used by ThinkerVase, so the implementing session's own assumptions were the only review of the payment-path changes.
+
+**Root Cause:** The process relied on implementation self-review and did not require a fresh-context reviewer with a written contract, diff, evidence and falsification questions. A green suite cannot reveal acceptance criteria that the implementer never encoded or misread.
+
+**Resolution:** `AGENTS.md` now imports the ThinkerVase independent-review gate, plan review, communication rules and Definition of Done requirement. `docs/engineering/review-protocol.md` adapts the path-based review tiers and packet procedure to this SDK, and `scripts/review-packet.sh` generates review packets. The rc.18 diff was dispatched to two read-only reviewers before publication.
+
+**Prevention:** For every non-documentation change, generate the packet and dispatch the required reviewers before commit, final response or release. A passing verification suite is evidence for the reviewer, not a substitute for one.
