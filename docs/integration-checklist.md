@@ -3,11 +3,10 @@
 Scope: one Next.js (App Router) app, one Bachs merchant account, Naira.
 Paystack is deliberately out of scope for this pass.
 
-Status of every item below is **closed** against the v0.1.0-rc.18 build,
-except publication checks explicitly marked pending: each "Verified" column
-names how it was proven, or says what still needs your account or the registry.
-The public npm publish is the final release step; the install row records the
-command that confirms the artifact after publication.
+Status of every item below is **closed** against the v0.1.0-rc.18 build and
+published package: each "Verified" column names how it was proven, or says
+what still needs your account. The public npm publish completed through the
+Release workflow, and the install row records how the artifact was confirmed.
 
 ---
 
@@ -46,7 +45,7 @@ task on the project.
 
 | Item | Status | Verified |
 |---|---|---|
-| Install from public npm, no registry token | ⏳ pending publish | After `next` publication, run `npm view @theengineerscanvas/payment@0.1.0-rc.18 version` and a clean-room exact install; no `.npmrc` |
+| Install from public npm, no registry token | ✅ | `npm view` reports `0.1.0-rc.18` under `next`; clean-room exact install exposed `VERSION = "0.1.0-rc.18"` and `opay` capability over both CJS and ESM; no `.npmrc` |
 | Pin the version exactly | ✅ | `0.1.0-rc.18`; pre-1.0, breaking changes are allowed between RCs |
 | Node 18+ | ✅ | CI matrix runs 18/20/22; `engines` declares `>=18` |
 | ESM and CJS both resolve | ✅ | `attw` 🟢 on node10/node16-CJS/node16-ESM/bundler, all three entry points |

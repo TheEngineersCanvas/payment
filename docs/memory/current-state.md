@@ -17,22 +17,21 @@ v0.1.0-rc.18 — first-class Bachs "Pay with OPay" support (`NGN_OPAY`)
 - [x] **Adoption-readiness pass (RC15):** vendor-contract correctness, Money-correct refunds, payout capabilities, error semantics, configuration honesty, and adoption docs. Tests 375
 - [x] **Public npm distribution (RC16):** lowercase scope `@theengineerscanvas/payment`, ordering-safe `0.1.0-rc.N` versions, `publishConfig.access: public`, tag-driven release workflow, clean-room installs.
 - [x] **Typed refund/dispute webhook data (RC17):** verified Bachs refund events expose `event.refund`, disputes expose `event.dispute`, terminal dispute statuses and live/document fixtures. **`0.1.0-rc.17` is published on npm.**
-- [x] **Bachs Pay with OPay (RC18):** `"opay"` is in `PaymentChannel` and Bachs `supportedChannels`; NGN requests send `NGN_OPAY`, combined channels stay explicit, reverse mapping covers `OPAY`/`NGN_OPAY`/`*_OPAY`/`{ type: "ngn_opay" }`, and explicit OPay requests fail closed with `ValidationError` before any Bachs call on non-NGN, catalog/no-currency or unmappable cases. Preflight reports `NGN_OPAY` and supports `--require-opay`.
+- [x] **Bachs Pay with OPay (RC18):** `"opay"` is in `PaymentChannel` and Bachs `supportedChannels`; NGN requests send `NGN_OPAY`, combined channels stay explicit, reverse mapping covers `OPAY`/`NGN_OPAY`/`*_OPAY`/`{ type: "ngn_opay" }`, and explicit OPay requests fail closed with `ValidationError` before any Bachs call on non-NGN, catalog/no-currency or unmappable cases. Preflight reports `NGN_OPAY` and supports `--require-opay`. **`0.1.0-rc.18` is published on npm under `next`** and clean-room CJS/ESM installs pass.
 
 ## Current Feature
 
-**Bachs Pay with OPay is complete for RC18.** OPay is the only fail-closed checkout channel;
-other channels retain best-effort corridor mapping and existing fallback behaviour. OPay
-payments cannot be refunded through Bachs, and this is documented rather than enforced
-locally. Preflight keeps OPay optional unless `--require-opay` is passed.
+**Bachs Pay with OPay is complete and published for RC18.** OPay is the only fail-closed
+checkout channel; other channels retain best-effort corridor mapping and existing fallback
+behaviour. OPay payments cannot be refunded through Bachs, and this is documented rather
+than enforced locally. Preflight keeps OPay optional unless `--require-opay` is passed.
 
 ## Next Planned Feature
 
-1. **Publish and verify RC18** — manual `next` publication before pushing `v0.1.0-rc.18`, then registry, dist-tag and clean-room exact-install verification.
-2. **Consumer integration (Bachs + NGN, Next.js)** — install the exact published version, run `bachs:preflight` with the live key (add `--require-opay` when launching OPay), register the webhook endpoint, then follow the go-live sequence in `docs/integration-checklist.md`.
-3. **Dispute follow-ups** — replace documented fixtures with a real capture when available (debt #44), and add a dispute read operation for moving evidence deadlines (debt #45).
-4. **Paystack test-mode validation (paused)** — needs `PAYSTACK_SECRET_KEY`.
-5. **v1.0.0 gate** — Bachs: live account confirmation for NGN-native refund/subscription cycle and OPay checkout; Paystack paused.
+1. **Consumer integration (Bachs + NGN, Next.js)** — install the exact published `0.1.0-rc.18`, run `bachs:preflight` with the live key (add `--require-opay` when launching OPay), register the webhook endpoint, then follow the go-live sequence in `docs/integration-checklist.md`.
+2. **Dispute follow-ups** — replace documented fixtures with a real capture when available (debt #44), and add a dispute read operation for moving evidence deadlines (debt #45).
+3. **Paystack test-mode validation (paused)** — needs `PAYSTACK_SECRET_KEY`.
+4. **v1.0.0 gate** — Bachs: live account confirmation for NGN-native refund/subscription cycle and OPay checkout; Paystack paused.
 
 ## Known Blockers
 
@@ -46,7 +45,8 @@ locally. Preflight keeps OPay optional unless `--require-opay` is passed.
 - **Types:** `bun run check-types` passes including examples; CJS and ESM `node16` consumers typecheck clean with `skipLibCheck: false`
 - **Tests:** **427 pass** (38 skipped: 32 Bachs sandbox, 1 refund-flow, 5 Paystack key-gated) across 38 files + dist smoke tests
 - **Docs checker:** `bun run check:docs` — 104 snippets compiled, 0 API misuse
-- **Packaging:** `attw` and `publint` checks run before release; `public-api.json` regenerated for RC18
+- **Packaging:** published on public npm as `@theengineerscanvas/payment@0.1.0-rc.18`; clean-room CJS/ESM installs report version `0.1.0-rc.18` and Bachs `opay` capability; `attw` 🟢 for node10 / node16-CJS / node16-ESM / bundler; `publint` clean apart from the `sideEffects` suggestion
+- **Release:** `latest` points at `0.1.0-rc.17`; `next` points at `0.1.0-rc.18`. Published by successful Release workflow run `51957200357` for tag `v0.1.0-rc.18` (`7820e94`).
 - **Lint:** 0 errors; architecture enforced by `tests/contract/layer-boundaries.spec.ts` (ESLint boundaries rule still inert — debt #31)
 - **CI:** Node 18/20/22 runtime matrix + quality + package audit
 - **Dependencies:** zero runtime dependencies

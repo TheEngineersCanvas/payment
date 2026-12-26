@@ -1,7 +1,7 @@
 # Task 026 — First-class Bachs Pay with OPay support (RC18)
 
 - **Date:** 2026-12-26
-- **Status:** Complete; independent review closed; publication pending npm authentication
+- **Status:** Complete — published as `0.1.0-rc.18` under npm `next`; clean-room install verified
 
 ## Objective
 
@@ -22,6 +22,8 @@ mapping, preflight reporting and documentation, without changing existing channe
 - Preflight reports `NGN_OPAY` from `enabled_payment_methods`. OPay remains optional by
   default; `--require-opay` makes a missing/disabled method blocking.
 - Updated active docs, release metadata and project memory for `0.1.0-rc.18`.
+- **Published on npm as `0.1.0-rc.18` under `next`** by the successful Release workflow
+  (`51957200357`) for tag `v0.1.0-rc.18`; registry and clean-room CJS/ESM installs verified.
 
 ## Files Changed
 
@@ -100,11 +102,24 @@ SDK checks:
   HTTP request.
 - `channels: ["opay", "bank_transfer"]` sends both NGN corridors explicitly.
 
+## Release Verification
+
+- Release workflow run `51957200357` for `v0.1.0-rc.18` (`7820e94`) completed with `success`
+  and published through npm trusted publishing. The earlier local manual publish attempt
+  stopped at `EOTP` and uploaded nothing.
+- Registry: `npm view @theengineerscanvas/payment version dist-tags` → version
+  `0.1.0-rc.17`; `next=0.1.0-rc.18`, `latest=0.1.0-rc.17`. Tarball:
+  `https://registry.npmjs.org/@theengineerscanvas/payment/-/payment-0.1.0-rc.18.tgz`.
+- Clean-room exact install in an empty directory:
+  `bun add --exact @theengineerscanvas/payment@0.1.0-rc.18`.
+  - CJS require: `VERSION = "0.1.0-rc.18"`, Bachs capability `opay = true`.
+  - ESM import: `VERSION = "0.1.0-rc.18"`, Bachs capability `opay = true`.
+
 ## Independent Review
 
 Dispatch 2026-12-26T12:25Z · two read-only reviewers (correctness/security and tests/docs) · 1 high / 1 medium / 4 low after dedupe · 0 false positives.
 
-- **High:** active docs claimed rc.18 was already published and registry-verified. Corrected to pending until publication, then update after registry verification.
+- **High:** active docs claimed rc.18 was already published and registry-verified. Corrected to pending before release, then updated after workflow publication and clean-room verification.
 - **Medium:** preflight optional/required exit behaviour had no committed test. Extracted `opayPreflightLevel` and `preflightExitCode` into `scripts/bachs-preflight-opay.ts` and added unit tests for enabled/disabled, `--strict`, required failure and exit precedence.
 - **Low:** removed a vacuous open-union `"opay"` assignment test; corrected the stale 12-check preflight summary; completed the Files Changed list; corrected stale `latest` memory text.
 - **No findings** in corridor mapping, adapter validation/HTTP ordering, reverse mapping, provider contract tests, capability metadata or version metadata. The reviewers confirmed no counterexample for any explicit OPay request reaching Bachs unrestricted.
@@ -113,8 +128,9 @@ Dispatch 2026-12-26T12:25Z · two read-only reviewers (correctness/security and 
 
 - Live OPay checkout/refund behaviour depends on the merchant account having `NGN_OPAY`
   enabled; preflight verifies enablement but does not create a payment.
-- Pushing the release tag triggers the release workflow; manual publication must happen
-  before pushing the tag to avoid a race and keep OTP failure clean.
+- The tag push triggers the Release workflow, which published this version through trusted
+  publishing after the local manual attempt was blocked by OTP. Future releases should use
+  one publication path rather than racing manual publish against the workflow.
 
 ## Future Improvements
 
